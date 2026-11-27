@@ -4,6 +4,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import ProductListPage from './pages/ProductListPage'
 import ProductDetailPage from './pages/ProductDetailPage'
 import CartPage from './pages/CartPage'
+import OrdersPage from './pages/OrdersPage'
+import Footer from './components/Footer'
 
 function App() {
   const [userId, setUserId] = useState(
@@ -27,6 +29,7 @@ function App() {
             />
           }
         />
+
         <Route
           path="/products/:id"
           element={
@@ -36,6 +39,7 @@ function App() {
             />
           }
         />
+
         <Route
           path="/cart"
           element={
@@ -45,7 +49,19 @@ function App() {
             />
           }
         />
+
+        <Route
+          path="/orders"
+          element={
+            <OrdersPage
+              userId={userId}
+              onUserChange={handleUserChange}
+            />
+          }
+        />
       </Routes>
+
+      <Footer />
     </BrowserRouter>
   )
 }

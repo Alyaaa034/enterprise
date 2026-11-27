@@ -1,5 +1,6 @@
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAsync } from '../hooks/useAsync'
 import { getCartDetail } from '../api/aggregate'
 import {
@@ -10,6 +11,7 @@ import {
 import { formatRupiah } from '../utils/format'
 import Navbar from '../components/Navbar'
 import AsyncView from '../components/AsyncView'
+import ProductImage from '../components/ProductImage'
 
 export default function CartPage({ userId, onUserChange }) {
   const { loading, data, error, reload } = useAsync(
@@ -87,10 +89,16 @@ export default function CartPage({ userId, onUserChange }) {
 
         <AsyncView loading={loading} error={error} onRetry={reload}>
           {data?.items?.length ? (
-            <>
+            <div className="cart-layout">
               <div className="cart-list">
                 {data.items.map((item) => (
                   <article className="cart-item" key={item.id}>
+                    <div className="cart-item-image">
+                      <ProductImage
+                        image={item.product?.image}
+                        alt={item.product?.name || 'Produk dalam keranjang'}
+                      />
+                    </div>
                     <div className="cart-item-info">
                       <h3>
                         {item.product?.name || 'Produk tidak ditemukan'}
@@ -142,11 +150,34 @@ export default function CartPage({ userId, onUserChange }) {
               </div>
 
               <div className="cart-summary">
-                <h2>Total: {formatRupiah(data.totalPrice)}</h2>
+                <span>Ringkasan pesanan</span>
+                <div><span>Subtotal</span><strong>{formatRupiah(data.totalPrice)}</strong></div>
+                <p>Ongkos kirim dan detail pembayaran dihitung pada tahap berikutnya.</p>
+                <h2>Total sementara <strong>{formatRupiah(data.totalPrice)}</strong></h2>
+                <Link to="/" className="button cart-continue">Lanjutkan Belanja</Link>
               </div>
-            </>
+            </div>
           ) : (
-            <p className="muted">Keranjang masih kosong.</p>
+            <section className="empty-cart">
+              <span aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="25"
+                  height="25"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 8h14l1 12H4L5 8Z" />
+                  <path d="M9 9V6a3 3 0 0 1 6 0v3" />
+                </svg>
+              </span>
+              <h2>Keranjang Anda masih kosong</h2>
+              <p className="muted">Temukan produk yang Anda butuhkan dan simpan di sini.</p>
+              <Link to="/" className="button">Jelajahi Produk</Link>
+            </section>
           )}
         </AsyncView>
       </main>
