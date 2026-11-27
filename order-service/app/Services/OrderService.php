@@ -78,9 +78,6 @@ class OrderService
             $this->cartService->clearCart($userId);
         } catch (\Throwable $e) {
             report($e);
-
-            // Pesanan sudah tersimpan. Jangan membuat pesanan baru
-            // hanya karena pengosongan keranjang mengalami kegagalan.
         }
 
         return $order;

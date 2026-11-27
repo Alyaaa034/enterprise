@@ -1,8 +1,9 @@
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAsync } from '../hooks/useAsync'
 import { getCartDetail } from '../api/aggregate'
+import { createOrder } from '../api/orderApi'
 import {
   updateCartItem,
   removeCartItem,
@@ -14,6 +15,7 @@ import AsyncView from '../components/AsyncView'
 import ProductImage from '../components/ProductImage'
 
 export default function CartPage({ userId, onUserChange }) {
+  const navigate = useNavigate()
   const { loading, data, error, reload } = useAsync(
     () => getCartDetail(userId),
     [userId],
@@ -22,6 +24,8 @@ export default function CartPage({ userId, onUserChange }) {
   const [actionLoading, setActionLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [actionError, setActionError] = useState(false)
+  const [checkoutLoading, setCheckoutLoading] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
 
   const runAction = async (action, successMessage) => {
     if (actionLoading) return
@@ -65,6 +69,26 @@ export default function CartPage({ userId, onUserChange }) {
     )
   }
 
+  const handleCheckout = async () => {
+    if (checkoutLoading || actionLoading || !data?.items?.length) return
+
+    setCheckoutLoading(true)
+    setCheckoutError('')
+
+    try {
+      const order = await createOrder(userId)
+      if (!order?.id) {
+        throw new Error('Pesanan berhasil dibuat, tetapi nomor pesanan tidak diterima.')
+      }
+
+      navigate(`/checkout/${order.id}`)
+    } catch (err) {
+      setCheckoutError(err.message || 'Tidak dapat membuat pesanan.')
+    } finally {
+      setCheckoutLoading(false)
+    }
+  }
+
   return (
     <>
       <Navbar userId={userId} onUserChange={onUserChange} />
@@ -84,6 +108,11 @@ export default function CartPage({ userId, onUserChange }) {
         {message && (
           <p className={actionError ? 'error-message' : 'success-message'}>
             {message}
+          </p>
+        )}
+        {checkoutError && (
+          <p className="error-message" role="alert">
+            {checkoutError}
           </p>
         )}
 
@@ -152,9 +181,16 @@ export default function CartPage({ userId, onUserChange }) {
               <div className="cart-summary">
                 <span>Ringkasan pesanan</span>
                 <div><span>Subtotal</span><strong>{formatRupiah(data.totalPrice)}</strong></div>
-                <p>Ongkos kirim dan detail pembayaran dihitung pada tahap berikutnya.</p>
+                <p>Pesanan akan dibuat dengan harga dan stok terbaru. Pembayaran yang tersedia saat ini adalah simulasi.</p>
                 <h2>Total sementara <strong>{formatRupiah(data.totalPrice)}</strong></h2>
-                <Link to="/" className="button cart-continue">Lanjutkan Belanja</Link>
+                <button
+                  type="button"
+                  className="button cart-checkout"
+                  onClick={handleCheckout}
+                  disabled={loading || actionLoading || checkoutLoading}
+                >
+                  {checkoutLoading ? 'Menyiapkan pesanan...' : 'Lanjut ke Pembayaran'}
+                </button>
               </div>
             </div>
           ) : (

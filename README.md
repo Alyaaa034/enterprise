@@ -7,6 +7,7 @@ Repository ini terdiri dari empat layanan utama:
 - Cart Service untuk mengelola keranjang belanja pengguna.
 - Review Service untuk mengelola ulasan produk.
 - Order Service untuk memproses dan mengelola pesanan.
+API Gateway pada port 8080 menjadi pintu masuk terpusat untuk keempat layanan tersebut dan menyediakan endpoint agregasi katalog.
 Pengembangan dan dokumentasi tugas ini berfokus pada Order Service. Layanan tersebut mengambil data keranjang dari Cart Service, memeriksa informasi produk melalui Product Service, menyimpan pesanan ke database sendiri, menyediakan riwayat pesanan, dan mengubah status pembayaran.
 2. Arsitektur Sistem
 2.1 Komponen sistem
@@ -22,6 +23,9 @@ Pengembangan dan dokumentasi tugas ini berfokus pada Order Service. Layanan ters
 - Layanan — Order Service
   - Tanggung jawab: Checkout, data pesanan, detail pesanan, dan status pembayaran
   - Teknologi / penyimpanan: Laravel, MySQL
+- Layanan — API Gateway
+  - Tanggung jawab: Routing API, CORS, dan agregasi katalog produk dengan ringkasan ulasan
+  - Teknologi / penyimpanan: Node.js, Express
 Setiap service mengelola databasenya sendiri. Order Service tidak membaca atau mengubah database milik Product Service maupun Cart Service secara langsung.
 2.2 Diagram komunikasi checkout
                          Pengguna / API Client
@@ -74,6 +78,7 @@ Review Service merupakan layanan terpisah untuk pengelolaan ulasan produk dan ti
 9. Setelah penyimpanan berhasil, Order Service meminta Cart Service mengosongkan keranjang.
 10. Order Service mengembalikan respons 201 Created.
 Jika pengosongan keranjang gagal setelah pesanan tersimpan, pesanan tetap dipertahankan dan kegagalan dicatat melalui logging.
+Pengurangan stok dilakukan saat endpoint pembayaran dipanggil, bukan ketika pesanan PENDING baru dibuat.
 3. Teknologi yang Digunakan
 - PHP dan Laravel untuk Order Service dan Cart Service.
 - Node.js untuk Product Service.
@@ -129,7 +134,7 @@ enterprise/
 - app/Http/Requests/ListUserOrdersRequest.php: memvalidasi filter status pesanan.
 - app/Services/OrderService.php: menjalankan proses checkout.
 - app/Services/OrderQueryService.php: mengambil detail dan daftar pesanan.
-- app/Services/PaymentService.php: mengubah status pesanan menjadi PAID.
+- app/Services/PaymentService.php: mengurangi stok produk dan mengubah status pesanan menjadi PAID.
 - app/Services/CartServiceClient.php: berkomunikasi dengan Cart Service.
 - app/Services/ProductService.php: berkomunikasi dengan Product Service.
 - app/Models/Order.php dan app/Models/OrderItem.php: merepresentasikan tabel pesanan dan detail pesanan.
@@ -148,6 +153,7 @@ Order Service menyediakan fungsi berikut:
 - Menampilkan daftar pesanan berdasarkan pengguna.
 - Memfilter daftar pesanan berdasarkan status.
 - Mengubah status pesanan dari PENDING menjadi PAID.
+- Mengurangi stok produk secara atomik setelah pembayaran berhasil.
 5.2 Struktur database
 Order Service menggunakan database MySQL bernama orderdb dengan dua tabel utama.
 
@@ -177,10 +183,11 @@ Dengan cara ini, rincian pesanan tetap menunjukkan nama dan harga saat transaksi
 Pemeriksaan keranjang dan produk dilakukan sebelum penyimpanan pesanan. Setelah seluruh item dinyatakan valid, data pesanan dan detail item disimpan menggunakan database transaction. Dengan demikian, data pesanan dan detailnya disimpan sebagai satu kesatuan.
 
 Pengosongan keranjang dilakukan setelah transaksi database berhasil. Jika Cart Service gagal mengosongkan keranjang, pesanan yang sudah tersimpan tidak dibatalkan. Kegagalan tersebut dilaporkan melalui mekanisme logging.
+Stok tidak dikurangi saat pesanan berstatus PENDING. Ketika pembayaran diproses, Order Service meminta Product Service mengurangi stok seluruh item dalam satu transaksi database; jika ada stok yang tidak mencukupi, tidak ada stok yang dikurangi dan status pesanan tetap PENDING.
 5.5 Status pesanan
 - PENDING: pesanan sudah dibuat dan menunggu pembayaran.
 - PAID: pesanan sudah ditandai sebagai dibayar.
-Endpoint pembayaran hanya mengizinkan perubahan dari PENDING menjadi PAID. Permintaan pembayaran ulang terhadap pesanan yang sudah PAID ditolak dengan status 409 Conflict.
+Endpoint pembayaran hanya mengizinkan perubahan dari PENDING menjadi PAID. Product Service mengurangi stok semua item secara atomik sebelum status disimpan sebagai PAID. Jika stok sudah tidak mencukupi, pembayaran ditolak dan status tetap PENDING. Permintaan pembayaran ulang terhadap pesanan yang sudah PAID ditolak dengan status 409 Conflict.
 6. Persyaratan Sistem
 Sebelum menjalankan repository, siapkan:
 - Git.
@@ -192,12 +199,16 @@ Port host yang digunakan oleh konfigurasi Docker Compose:
 - Cart Service: 3001
 - Review Service: 3002
 - Order Service: 3003
+- API Gateway: 8080
 - PostgreSQL Cart Service: 5432
 - MongoDB Review Service: 27017
 - MySQL Order Service: 3307
 Product Service dan Order Service menggunakan database MySQL internal pada port container 3306. Port MySQL Product Service tidak dipublikasikan ke host pada konfigurasi Compose.
 
 Pastikan port yang diperlukan belum digunakan aplikasi lain.
+API Gateway menyediakan `/health`, meneruskan endpoint `/products`, `/carts`, `/reviews`, dan `/orders`, serta menyediakan `GET /catalog`. Path diteruskan apa adanya; Cart dan Order Service dikonfigurasi untuk menggunakan endpoint tanpa prefix `/api`.
+Agregasi katalog tetap mengembalikan produk jika Review Service tidak tersedia; nilai `rating` dan `reviewCount` untuk produk tersebut akan bernilai `null`. Contoh pemeriksaan: `http://localhost:8080/catalog`.
+Jika frontend dijalankan di luar Docker, atur `VITE_API_GATEWAY_URL=http://localhost:8080` pada environment Vite agar permintaan produk, keranjang, dan ulasan melewati gateway. Tanpa variabel tersebut, frontend tetap memakai URL service yang sudah dikonfigurasi.
 7. Instalasi dan Menjalankan Proyek
 7.1 Clone repository
 git clone https://github.com/Alyaaa034/enterprise.git
@@ -422,8 +433,8 @@ Respons berhasil — 200 OK
 Kemungkinan status respons
 - 200 OK: status berhasil diubah menjadi PAID.
 - 404 Not Found: pesanan tidak ditemukan atau ID tidak valid.
-- 409 Conflict: pesanan tidak berstatus PENDING, misalnya sudah PAID.
-- 500 Internal Server Error: terjadi kesalahan internal.
+- 409 Conflict: pesanan tidak berstatus PENDING atau stok produk tidak lagi mencukupi.
+- 500 Internal Server Error: Product Service gagal memproses pengurangan stok atau terjadi kesalahan internal.
 Contoh respons ketika pembayaran dilakukan kembali:
 {
   "message": "Pesanan hanya bisa dibayar jika statusnya PENDING."
@@ -543,16 +554,14 @@ Jika database belum siap, tunggu health check database dan periksa kembali log s
 - Data nama dan harga produk disimpan sebagai snapshot pada saat pesanan dibuat.
 - Penyimpanan data pesanan dan detail item menggunakan database transaction.
 - Status awal pesanan adalah PENDING.
-- Pembayaran mengubah status menjadi PAID dan tidak dapat dilakukan dua kali.
+- Pembayaran mengurangi stok produk secara atomik, mengubah status menjadi PAID, dan tidak dapat dilakukan dua kali.
 - Kegagalan pengosongan keranjang setelah pesanan tersimpan dicatat dan tidak membatalkan pesanan.
 13.2 Batasan implementasi
 Fitur berikut belum termasuk dalam cakupan implementasi:
 - Autentikasi dan otorisasi pengguna.
 - Integrasi payment gateway atau pemrosesan pembayaran sungguhan.
-- Pengurangan stok produk secara otomatis.
 - Pembatalan pesanan.
-- Frontend aplikasi.
-- API Gateway dan message broker.
+- Message broker.
 Status PAID pada proyek ini merupakan perubahan status internal untuk kebutuhan simulasi, bukan bukti transaksi pembayaran melalui penyedia pembayaran sungguhan.
 14. Pengembangan Selanjutnya
 Pengembangan berikutnya dapat mencakup pembuatan frontend agar pengguna dapat melihat produk, mengelola keranjang, membuat pesanan, dan melihat status pesanan melalui antarmuka aplikasi.

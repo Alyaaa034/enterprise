@@ -5,6 +5,7 @@ import ProductListPage from './pages/ProductListPage'
 import ProductDetailPage from './pages/ProductDetailPage'
 import CartPage from './pages/CartPage'
 import OrdersPage from './pages/OrdersPage'
+import CheckoutPage from './pages/CheckoutPage'
 import Footer from './components/Footer'
 
 function App() {
@@ -54,6 +55,16 @@ function App() {
           path="/orders"
           element={
             <OrdersPage
+              userId={userId}
+              onUserChange={handleUserChange}
+            />
+          }
+        />
+
+        <Route
+          path="/checkout/:orderId"
+          element={
+            <CheckoutPage
               userId={userId}
               onUserChange={handleUserChange}
             />

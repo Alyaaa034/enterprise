@@ -38,6 +38,46 @@ async function show(req, res) {
     }
 }
 
+async function decrementStock(req, res) {
+    const items = req.body?.items;
+
+    if (
+        !Array.isArray(items) ||
+        items.length === 0 ||
+        items.some((item) =>
+            !Number.isSafeInteger(item?.product_id) ||
+            item.product_id < 1 ||
+            !Number.isSafeInteger(item?.quantity) ||
+            item.quantity < 1
+        ) ||
+        new Set(items.map((item) => item.product_id)).size !== items.length
+    ) {
+        return res.status(422).json({
+            message: 'Daftar produk dan jumlah stok tidak valid.',
+        });
+    }
+
+    try {
+        await productModel.decrementStock(items);
+        return res.json({
+            message: 'Stok produk berhasil diperbarui.',
+        });
+    } catch (error) {
+        if (
+            error.code === 'PRODUCT_NOT_FOUND' ||
+            error.code === 'INSUFFICIENT_STOCK'
+        ) {
+            return res.status(409).json({
+                message: error.message,
+            });
+        }
+
+        return res.status(500).json({
+            message: 'Gagal memperbarui stok produk.',
+        });
+    }
+}
+
 async function store(req, res) {
     const imageError = validateImage(req.body.image);
     if (imageError) {
@@ -104,6 +144,7 @@ async function destroy(req, res) {
 module.exports = {
     index,
     show,
+    decrementStock,
     store,
     update,
     destroy,

@@ -4,7 +4,7 @@
 
 import { request } from './http'
 
-const BASE_URL = import.meta.env.VITE_CART_URL
+const BASE_URL = import.meta.env.VITE_API_GATEWAY_URL || import.meta.env.VITE_CART_URL
 
 export const getCart = (userId) =>
   request(BASE_URL, `/carts/${userId}`)

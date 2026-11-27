@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\PaymentConflictException;
 use App\Exceptions\ProductNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -57,5 +58,39 @@ class ProductService
         }
 
         return $product;
+    }
+
+    public function decrementStock(array $items): void
+    {
+        try {
+            $response = Http::baseUrl(
+                rtrim(config('services.product.url'), '/')
+            )
+                ->acceptJson()
+                ->connectTimeout(2)
+                ->timeout(5)
+                ->post('/products/stock/decrement', [
+                    'items' => $items,
+                ]);
+        } catch (ConnectionException $e) {
+            throw new RuntimeException(
+                'Product Service tidak dapat dihubungi untuk memperbarui stok.',
+                0,
+                $e
+            );
+        }
+
+        if ($response->status() === 409) {
+            throw new PaymentConflictException(
+                $response->json('message')
+                    ?? 'Stok produk tidak mencukupi untuk pembayaran ini.'
+            );
+        }
+
+        if (!$response->successful()) {
+            throw new RuntimeException(
+                'Product Service gagal memperbarui stok.'
+            );
+        }
     }
 }

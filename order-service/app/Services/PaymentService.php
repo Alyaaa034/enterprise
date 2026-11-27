@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\DB;
 
 class PaymentService
 {
+    public function __construct(
+        private ProductService $productService
+    ) {}
+
     public function pay(int $orderId): Order
     {
         return DB::transaction(function () use ($orderId) {
@@ -27,6 +31,15 @@ class PaymentService
                     'Pesanan hanya bisa dibayar jika statusnya PENDING.'
                 );
             }
+
+            $this->productService->decrementStock(
+                $order->items
+                    ->map(fn ($item) => [
+                        'product_id' => $item->product_id,
+                        'quantity' => $item->quantity,
+                    ])
+                    ->all()
+            );
 
             $order->status = 'PAID';
             $order->save();

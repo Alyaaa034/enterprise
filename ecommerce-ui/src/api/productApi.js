@@ -4,7 +4,7 @@
 
 import { request } from './http'
 
-const BASE_URL = import.meta.env.VITE_PRODUCT_URL
+const BASE_URL = import.meta.env.VITE_API_GATEWAY_URL || import.meta.env.VITE_PRODUCT_URL
 
 export const getProducts = () => request(BASE_URL, '/products').then((res) => res.data)
 
