@@ -1,6 +1,9 @@
 const cors = require('cors');
 const express = require('express');
-const { createProxyMiddleware } = require('http-proxy-middleware');
+const { rateLimit } = require('express-rate-limit');
+const { createProxyMiddleware, fixRequestBody } = require('http-proxy-middleware');
+const { createAuth } = require('./auth');
+const { createAuthorize } = require('./policy');
 
 const DEFAULT_TIMEOUT_MS = 5000;
 
@@ -8,13 +11,26 @@ function serviceUrl(value, fallback) {
     return (value || fallback).replace(/\/+$/, '');
 }
 
-function proxyTo(target, pathFilter, rewritePath = (path) => path) {
+function forwardIdentity(proxyReq, req) {
+    proxyReq.removeHeader('authorization');
+    proxyReq.removeHeader('x-user-id');
+    proxyReq.removeHeader('x-user-role');
+
+    if (req.user) {
+        proxyReq.setHeader('X-User-Id', String(req.user.id));
+        proxyReq.setHeader('X-User-Role', req.user.role);
+    }
+
+    fixRequestBody(proxyReq, req);
+}
+
+function proxyTo(target, pathFilter) {
     return createProxyMiddleware({
         pathFilter,
         target,
         changeOrigin: true,
-        pathRewrite: rewritePath,
         on: {
+            proxyReq: forwardIdentity,
             error(error, request, response) {
                 console.error(`Gateway upstream error for ${request.originalUrl}:`, error.message);
 
@@ -33,27 +49,34 @@ function proxyTo(target, pathFilter, rewritePath = (path) => path) {
 function createApp(options = {}) {
     const app = express();
     const productServiceUrl = serviceUrl(
-        options.productServiceUrl || process.env.PRODUCT_SERVICE_URL,
+        options.productServiceUrl || process.env.PRODUCT_SERVICE_URL || process.env.PRODUCT_URL,
         'http://product-service:3000',
     );
     const cartServiceUrl = serviceUrl(
-        options.cartServiceUrl || process.env.CART_SERVICE_URL,
+        options.cartServiceUrl || process.env.CART_SERVICE_URL || process.env.CART_URL,
         'http://cart-service:3001',
     );
     const reviewServiceUrl = serviceUrl(
-        options.reviewServiceUrl || process.env.REVIEW_SERVICE_URL,
+        options.reviewServiceUrl || process.env.REVIEW_SERVICE_URL || process.env.REVIEW_URL,
         'http://review-service:3002',
     );
     const orderServiceUrl = serviceUrl(
-        options.orderServiceUrl || process.env.ORDER_SERVICE_URL,
+        options.orderServiceUrl || process.env.ORDER_SERVICE_URL || process.env.ORDER_URL,
         'http://order-service:3003',
     );
     const fetchImpl = options.fetch || fetch;
     const timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
-    const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+    const allowedOrigins = (options.corsOrigins || process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
         .split(',')
         .map((origin) => origin.trim())
         .filter(Boolean);
+
+    const auth = createAuth({
+        jwtSecret: options.jwtSecret ?? process.env.JWT_SECRET,
+        expiresIn: options.jwtExpiresIn ?? process.env.JWT_EXPIRES_IN ?? '15m',
+        issuer: options.jwtIssuer,
+    });
+    const authorize = createAuthorize(auth.rejectUnauthenticated);
 
     app.use(cors({
         origin: allowedOrigins,
@@ -65,6 +88,7 @@ function createApp(options = {}) {
         response.json({ status: 'ok', service: 'api-gateway' });
     });
 
+    // Endpoint agregasi publik: katalog produk + ringkasan ulasan.
     app.get('/catalog', async (request, response) => {
         let productsResponse;
         try {
@@ -136,6 +160,25 @@ function createApp(options = {}) {
         });
     });
 
+    const loginLimiter = rateLimit({
+        windowMs: options.loginWindowMs ?? 60 * 1000,
+        limit: options.loginLimit ?? Number(process.env.LOGIN_LIMIT ?? 10),
+        standardHeaders: 'draft-7',
+        legacyHeaders: false,
+        message: { message: 'Terlalu banyak percobaan login, coba lagi sebentar lagi' },
+    });
+
+    app.post('/auth/login', loginLimiter, express.json(), auth.login);
+    app.get('/auth/me', auth.authenticate, (request, response) => {
+        if (!request.user) {
+            return auth.rejectUnauthenticated(request, response);
+        }
+        return response.json({ message: 'Berhasil mengambil profil', data: request.user });
+    });
+
+    app.use(auth.authenticate);
+    app.use(authorize);
+
     const matchesPrefix = (prefix) => (pathname) =>
         pathname === prefix || pathname.startsWith(`${prefix}/`);
 
@@ -144,8 +187,12 @@ function createApp(options = {}) {
     app.use(proxyTo(orderServiceUrl, matchesPrefix('/orders')));
     app.use(proxyTo(reviewServiceUrl, matchesPrefix('/reviews')));
 
-    app.use((request, response) => {
-        response.status(404).json({ message: 'Endpoint tidak dikenal' });
+    app.use((error, request, response, next) => {
+        if (error.type === 'entity.parse.failed') {
+            return response.status(400).json({ message: 'Body request harus berupa JSON yang valid' });
+        }
+        console.error(error);
+        return response.status(500).json({ message: 'Terjadi kesalahan di gateway' });
     });
 
     return app;
