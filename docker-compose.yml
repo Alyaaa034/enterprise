@@ -19,8 +19,6 @@ services:
 
   product-service:
     build: ./product-service
-    ports:
-      - "3000:3000"
     environment:
       DB_HOST: product-db
       DB_USER: appuser
@@ -37,8 +35,6 @@ services:
       POSTGRES_DB: cartdb
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppassword
-    ports:
-      - "5432:5432"
     volumes:
       - cart-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -49,8 +45,6 @@ services:
 
   cart-service:
     build: ./cart-service
-    ports:
-      - "3001:3001"
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -79,8 +73,6 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: apppassword
     volumes:
       - review-db-data:/data/db
-    ports:
-      - "27017:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -89,8 +81,6 @@ services:
 
   review-service:
     build: ./review-service
-    ports:
-      - "3002:3002"
     environment:
       HOST: 0.0.0.0
       PORT: 3002
@@ -111,8 +101,6 @@ services:
       MYSQL_USER: appuser
       MYSQL_PASSWORD: password
       MYSQL_ROOT_PASSWORD: rootpassword
-    ports:
-      - "3307:3306"
     volumes:
       - order-db-data:/var/lib/mysql
     healthcheck:
@@ -124,8 +112,6 @@ services:
 
   order-service:
     build: ./order-service
-    ports:
-      - "3003:3003"
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -161,6 +147,7 @@ services:
       CART_SERVICE_URL: http://cart-service:3001
       REVIEW_SERVICE_URL: http://review-service:3002
       ORDER_SERVICE_URL: http://order-service:3003
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diisi di file .env}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     depends_on:
       product-service:
