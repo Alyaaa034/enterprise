@@ -2,18 +2,8 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Foundation\Http\FormRequest;
-
-class ListUserOrdersRequest extends FormRequest
+class ListUserOrdersRequest extends ApiFormRequest
 {
-    /**
-     * Menentukan apakah request boleh diproses.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     // Aturan validasi parameter daftar pesanan.
     public function rules(): array
     {

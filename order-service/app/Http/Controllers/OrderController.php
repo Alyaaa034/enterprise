@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\CreateOrderRequest;
 use App\Exceptions\CheckoutConflictException;
 use App\Exceptions\PaymentConflictException;
 use App\Exceptions\ProductNotFoundException;
+use App\Exceptions\ServiceUnavailableException;
+use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\ListUserOrdersRequest;
 use App\Services\OrderQueryService;
 use App\Services\OrderService;
@@ -13,7 +14,6 @@ use App\Services\PaymentService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use Throwable;
 
 class OrderController extends Controller
@@ -27,46 +27,35 @@ class OrderController extends Controller
     // Membuat pesanan berdasarkan isi keranjang pengguna.
     public function store(CreateOrderRequest $request): JsonResponse
     {
-        try {
-            $validated = $request->validated();
+        $userId = (int) $request->validated()['user_id'];
 
-            $order = $this->orderService->createFromCart(
-                (int) $validated['user_id']
-            );
+        try {
+            $order = $this->orderService->createFromCart($userId);
 
             return response()->json([
                 'message' => 'Pesanan berhasil dibuat.',
                 'data' => $order,
             ], 201);
 
-        } catch (CheckoutConflictException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 409);
-
-        } catch (ProductNotFoundException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 409);
-
-        } catch (RuntimeException $e) {
-            Log::error(
-                'Gagal membuat pesanan karena layanan terkait bermasalah.',
-                ['error' => $e->getMessage()]
-            );
-
-            return response()->json([
-                'message' => 'Layanan produk atau keranjang sedang bermasalah.',
-            ], 503);
-
-        } catch (Throwable $e) {
-            Log::error('Gagal membuat pesanan.', [
-                'error' => $e->getMessage(),
+        } catch (CheckoutConflictException | ProductNotFoundException $e) {
+            Log::warning('Checkout ditolak.', [
+                'user_id' => $userId,
+                'reason' => $e->getMessage(),
             ]);
 
             return response()->json([
-                'message' => 'Terjadi kesalahan saat membuat pesanan.',
-            ], 500);
+                'message' => $e->getMessage(),
+            ], 409);
+
+        } catch (ServiceUnavailableException $e) {
+            return $this->errorResponse($e, 'membuat pesanan', 503, [
+                'user_id' => $userId,
+            ]);
+
+        } catch (Throwable $e) {
+            return $this->errorResponse($e, 'membuat pesanan', 500, [
+                'user_id' => $userId,
+            ]);
         }
     }
 
@@ -81,15 +70,21 @@ class OrderController extends Controller
             ], 404);
         }
 
-        $orders = $this->orderQueryService->listForUser(
-            (int) $userId,
-            $request->validated('status')
-        );
+        try {
+            $orders = $this->orderQueryService->listForUser(
+                (int) $userId,
+                $request->validated('status')
+            );
 
-        return response()->json([
-            'message' => 'Daftar pesanan berhasil diambil.',
-            'data' => $orders,
-        ], 200);
+            return response()->json([
+                'message' => 'Daftar pesanan berhasil diambil.',
+                'data' => $orders,
+            ], 200);
+        } catch (Throwable $e) {
+            return $this->errorResponse($e, 'mengambil daftar pesanan', 500, [
+                'user_id' => $userId,
+            ]);
+        }
     }
 
     // Mengambil detail pesanan berdasarkan ID.
@@ -101,19 +96,26 @@ class OrderController extends Controller
             ], 404);
         }
 
-        $order = $this->orderQueryService->findById((int) $id);
+        try {
+            $order = $this->orderQueryService->findById((int) $id);
 
-        if (!$order) {
+            if (!$order) {
+                return response()->json([
+                    'message' => 'Pesanan tidak ditemukan.',
+                ], 404);
+            }
+
             return response()->json([
-                'message' => 'Pesanan tidak ditemukan.',
-            ], 404);
+                'message' => 'Detail pesanan berhasil diambil.',
+                'data' => $order,
+            ], 200);
+        } catch (Throwable $e) {
+            return $this->errorResponse($e, 'mengambil detail pesanan', 500, [
+                'order_id' => $id,
+            ]);
         }
-
-        return response()->json([
-            'message' => 'Detail pesanan berhasil diambil.',
-            'data' => $order,
-        ], 200);
     }
+
     // Memproses pembayaran pesanan.
     public function pay(string $id): JsonResponse
     {
@@ -135,19 +137,50 @@ class OrderController extends Controller
                 'message' => 'Pesanan tidak ditemukan.',
             ], 404);
         } catch (PaymentConflictException $e) {
-            return response()->json([
-                'message' => $e->getMessage(),
-            ], 409);
-        } catch (Throwable $e) {
-            Log::error('Gagal memproses pembayaran pesanan.', [
+            Log::warning('Pembayaran ditolak.', [
                 'order_id' => $id,
-                'error' => $e->getMessage(),
+                'reason' => $e->getMessage(),
             ]);
 
             return response()->json([
-                'message' => 'Terjadi kesalahan saat memproses pembayaran.',
-            ], 500);
+                'message' => $e->getMessage(),
+            ], 409);
+        } catch (ServiceUnavailableException $e) {
+            return $this->errorResponse($e, 'memproses pembayaran', 503, [
+                'order_id' => $id,
+            ]);
+        } catch (Throwable $e) {
+            return $this->errorResponse($e, 'memproses pembayaran', 500, [
+                'order_id' => $id,
+            ]);
         }
+    }
+
+    private function errorResponse(
+        Throwable $e,
+        string $action,
+        int $status,
+        array $context = []
+    ): JsonResponse {
+        Log::error("Gagal {$action}.", array_merge($context, [
+            'error' => $e->getMessage(),
+            'exception' => $e::class,
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+        ]));
+
+        $body = [
+            'message' => $status === 503
+                ? $e->getMessage()
+                : "Terjadi kesalahan saat {$action}.",
+        ];
+
+        if (config('app.debug') === true) {
+            $body['error'] = $e->getMessage();
+            $body['location'] = $e->getFile().':'.$e->getLine();
+        }
+
+        return response()->json($body, $status);
     }
 }
 

@@ -53,15 +53,21 @@ async function decrementStock(items) {
 
 //simpan product ke database
 async function createProduct(product) {
-    const { name, description, price, image } = product;
-    const [result] = await pool.query('INSERT INTO products (name, description, price, image) VALUES (?, ?, ?, ?)', [name, description, price, image]);
-    return getProductById(result.insertId); 
+    const { name, description, price, stock, image } = product;
+    const [result] = await pool.query(
+        'INSERT INTO products (name, description, price, stock, image) VALUES (?, ?, ?, ?, ?)',
+        [name, description, price, stock, image]
+    );
+    return getProductById(result.insertId);
 }
 
 //update product berdasarkan id
 async function updateProduct(id, product) {
-    const { name, description, price } = product;
-    await pool.query('UPDATE products SET name = ?, description = ?, price = ? WHERE id = ?', [name, description, price, id]);
+    const { name, description, price, stock, image } = product;
+    await pool.query(
+        'UPDATE products SET name = ?, description = ?, price = ?, stock = ?, image = ? WHERE id = ?',
+        [name, description, price, stock, image, id]
+    );
     return getProductById(id);
 }
 

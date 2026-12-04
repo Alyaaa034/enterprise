@@ -2,10 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\ServiceUnavailableException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class CartServiceClient
 {
@@ -14,7 +14,7 @@ class CartServiceClient
         return Http::baseUrl(rtrim(config('services.cart.url'), '/'))
             ->acceptJson()
             ->connectTimeout(2)
-            ->timeout(5);
+            ->timeout((int) config('services.timeout', 5));
     }
 
     public function getCart(int $userId): array
@@ -23,20 +23,28 @@ class CartServiceClient
             fn () => $this->client()->get("/carts/{$userId}")
         );
 
+        if ($response->status() === 404) {
+            return [
+                'user_id' => $userId,
+                'items' => [],
+                'total_quantity' => 0,
+            ];
+        }
+
         if (!$response->successful()) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Cart Service gagal mengambil keranjang.'
             );
         }
 
-        $cart = $response->json();
+        $cart = $response->json('data');
 
         if (
             !is_array($cart) ||
             !isset($cart['user_id'], $cart['items']) ||
             !is_array($cart['items'])
         ) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Format data keranjang tidak valid.'
             );
         }
@@ -51,7 +59,7 @@ class CartServiceClient
         );
 
         if (!$response->successful()) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Cart Service gagal mengosongkan keranjang.'
             );
         }
@@ -62,9 +70,8 @@ class CartServiceClient
         try {
             return $request();
         } catch (ConnectionException $e) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Cart Service tidak dapat dihubungi.',
-                0,
                 $e
             );
         }

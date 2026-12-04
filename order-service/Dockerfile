@@ -40,4 +40,4 @@ RUN php artisan package:discover --ansi \
 EXPOSE 3003
 
 
-CMD ["sh", "-c", "until mysqladmin --skip-ssl ping -h \"$DB_HOST\" -u\"$DB_USERNAME\" -p\"$DB_PASSWORD\" --silent; do echo 'Menunggu MySQL...'; sleep 2; done; php artisan migrate --force && exec php artisan serve --host=0.0.0.0 --port=3003"]
+CMD ["sh", "-c", "until mysqladmin --skip-ssl ping -h \"$DB_HOST\" -u\"$DB_USERNAME\" -p\"$DB_PASSWORD\" --silent; do echo 'Menunggu MySQL...'; sleep 2; done; php artisan migrate --force && exec php artisan serve --host=0.0.0.0 --port=3003 --no-reload"]

@@ -1,8 +1,8 @@
 
 import logging
-import os
+import traceback
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request
 from pymongo.errors import PyMongoError
 
 from app.database import client
@@ -18,7 +18,6 @@ from app.services.review_service import (
 from app.services import review_service
 
 logger = logging.getLogger(__name__)
-DEBUG = os.getenv("FLASK_DEBUG", "0") == "1"
 
 
 def _error_response(message, status_code, errors=None, exc=None):
@@ -27,9 +26,12 @@ def _error_response(message, status_code, errors=None, exc=None):
     if errors is not None:
         body["errors"] = errors
 
-    if DEBUG and exc is not None:
+    if current_app.debug and exc is not None:
         body["error"] = str(exc)
         body["cause"] = repr(exc.__cause__) if exc.__cause__ else None
+        if exc.__traceback__:
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            body["location"] = f"{frame.filename}:{frame.lineno}"
 
     return jsonify(body), status_code
 

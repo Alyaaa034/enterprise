@@ -11,10 +11,11 @@ services:
       - product-db-data:/var/lib/mysql
       - ./product-service/database/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "--password=rootpassword"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "--password=rootpassword"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
   product-service:
     build: ./product-service
@@ -63,6 +64,7 @@ services:
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
       PRODUCT_SERVICE_URL: http://product-service:3000
     depends_on:
       postgres:
@@ -114,10 +116,11 @@ services:
     volumes:
       - order-db-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uappuser", "--password=password"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uappuser", "--password=password"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
   order-service:
     build: ./order-service
@@ -136,8 +139,10 @@ services:
       CACHE_STORE: file
       SESSION_DRIVER: file
       QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
       PRODUCT_SERVICE_URL: http://product-service:3000
       CART_SERVICE_URL: http://cart-service:3001
+      ORDER_HTTP_TIMEOUT: 5
     depends_on:
       order-db:
         condition: service_healthy
@@ -172,5 +177,3 @@ volumes:
   review-db-data:
   order-db-data:
   cart-postgres-data:
-    external: true
-    name: bacc4f991a8d49bc812ce538d2b5130ea5f84ce79f9ffe34e4f04fde957fcad7

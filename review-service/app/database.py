@@ -15,6 +15,7 @@ MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "reviewdb")
 
 client = MongoClient(
     MONGO_URI,
+    tz_aware=True,
     serverSelectionTimeoutMS=3000,
     connectTimeoutMS=3000,
 )

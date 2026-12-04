@@ -43,4 +43,6 @@ return [
         'url' => env('CART_SERVICE_URL', 'http://127.0.0.1:3001'),
     ],
 
+    'timeout' => (int) env('ORDER_HTTP_TIMEOUT', 5),
+
 ];

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\CheckoutConflictException;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class OrderService
 {
@@ -77,7 +78,11 @@ class OrderService
         try {
             $this->cartService->clearCart($userId);
         } catch (\Throwable $e) {
-            report($e);
+            Log::warning('Gagal mengosongkan keranjang setelah pesanan dibuat.', [
+                'user_id' => $userId,
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         return $order;

@@ -7,9 +7,12 @@ use App\Exceptions\ProductNotFoundException;
 use App\Http\Requests\AddCartItemRequest;
 use App\Http\Requests\UpdateCartItemRequest;
 use App\Services\CartService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
 use Throwable;
+use UnexpectedValueException;
 
 class CartController extends Controller
 {
@@ -20,17 +23,12 @@ class CartController extends Controller
     public function show(int $userId): JsonResponse
     {
         try {
-            return response()->json(
-                $this->cartService->getCart($userId)
-            );
-        } catch (Throwable $e) {
-            Log::error('Gagal mengambil cart', [
-                'user_id' => $userId,
-                'error' => $e->getMessage(),
-            ]);
-
             return response()->json([
-                'message' => 'Terjadi kesalahan pada server.'], 500);
+                'message' => 'Berhasil mengambil keranjang',
+                'data' => $this->cartService->getCart($userId),
+            ]);
+        } catch (Throwable $e) {
+            return $this->errorResponse($e, 'mengambil keranjang', ['user_id' => $userId]);
         }
     }
 
@@ -50,6 +48,8 @@ class CartController extends Controller
             ], $item->wasRecentlyCreated ? 201 : 200);
         } catch (ProductNotFoundException $e) {
             return response()->json(['message' => $e->getMessage()], 404);
+        } catch (ConnectionException | RequestException | UnexpectedValueException $e) {
+            return $this->errorResponse($e, 'menghubungi product-service', [], 503);
         } catch (Throwable $e) {
             return $this->errorResponse($e, 'menambahkan item');
         }
@@ -75,19 +75,8 @@ class CartController extends Controller
                 'message' => $e->getMessage(),
             ], 404);
         } catch (Throwable $e) {
-            return $this->errorResponse($e, 'memperbarui item');
+            return $this->errorResponse($e, 'memperbarui item', ['id' => $id]);
         }
-    }
-
-    private function errorResponse(Throwable $e, string $action): JsonResponse
-    {
-        Log::error("Gagal {$action} cart item", [
-            'error' => $e->getMessage(),
-        ]);
-
-        return response()->json([
-            'message' => 'Terjadi kesalahan pada server.',
-        ], 500);
     }
 
     public function destroy(int $id): JsonResponse
@@ -103,14 +92,7 @@ class CartController extends Controller
                 'message' => $e->getMessage(),
             ], 404);
         } catch (Throwable $e) {
-            Log::error('Gagal menghapus cart item', [
-                'id' => $id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'message' => 'Terjadi kesalahan pada server.',
-            ], 500);
+            return $this->errorResponse($e, 'menghapus item', ['id' => $id]);
         }
     }
 
@@ -120,18 +102,37 @@ class CartController extends Controller
             $deleted = $this->cartService->clearCart($userId);
 
             return response()->json([
-                'message' => 'Cart berhasil dikosongkan.',
-                'deleted' => $deleted,
+                'message' => 'Keranjang berhasil dikosongkan',
+                'data' => ['deleted_items' => $deleted],
             ]);
         } catch (Throwable $e) {
-            Log::error('Gagal mengosongkan cart', [
-                'user_id' => $userId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json([
-                'message' => 'Terjadi kesalahan pada server.',
-            ], 500);
+            return $this->errorResponse($e, 'mengosongkan keranjang', ['user_id' => $userId]);
         }
+    }
+
+    private function errorResponse(
+        Throwable $e,
+        string $action,
+        array $context = [],
+        int $status = 500
+    ): JsonResponse {
+        Log::error("Gagal {$action}", array_merge($context, [
+            'error' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+        ]));
+
+        $body = [
+            'message' => $status === 503
+                ? 'Product service tidak dapat dihubungi, coba lagi nanti.'
+                : "Gagal {$action}.",
+        ];
+
+        if (config('app.debug') === true) {
+            $body['error'] = $e->getMessage();
+            $body['location'] = $e->getFile().':'.$e->getLine();
+        }
+
+        return response()->json($body, $status);
     }
 }

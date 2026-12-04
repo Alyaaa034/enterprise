@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+vendor/
+__pycache__/
+*.py[cod]
+.phpunit.result.cache
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Local SQLite & logs
+*.sqlite
+*.sqlite3
+*.log
+
+# Backup & experimental/scratch files
+*.backup
+*.backup.*
+*.bak
+large.bin
+large-base64.txt
+backup-products.sql
+ecommerce-ui/hasil-produk.json
+cart-service/docker-compose.yml
+/package.json
+/package-lock.json
+tugas/

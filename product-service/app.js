@@ -25,6 +25,12 @@ app.use((error, req, res, next) => {
         });
     }
 
+    if (error.type === 'entity.parse.failed') {
+        return res.status(400).json({
+            message: "Body request harus berupa JSON yang valid"
+        });
+    }
+
     next(error);
 });
 

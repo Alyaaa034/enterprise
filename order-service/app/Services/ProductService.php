@@ -4,32 +4,36 @@ namespace App\Services;
 
 use App\Exceptions\PaymentConflictException;
 use App\Exceptions\ProductNotFoundException;
+use App\Exceptions\ServiceUnavailableException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class ProductService
 {
+    private function client(): PendingRequest
+    {
+        return Http::baseUrl(
+            rtrim(config('services.product.url'), '/')
+        )
+            ->acceptJson()
+            ->connectTimeout(2)
+            ->timeout((int) config('services.timeout', 5));
+    }
+
     public function getProduct(int $productId): array
     {
         try {
-            $response = Http::baseUrl(
-                rtrim(config('services.product.url'), '/')
-            )
-                ->acceptJson()
-                ->connectTimeout(2)
-                ->timeout(5)
-                ->get("/products/{$productId}");
+            $response = $this->client()->get("/products/{$productId}");
         } catch (ConnectionException $e) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Product Service tidak dapat dihubungi.',
-                0,
                 $e
             );
         }
 
         if ($response->serverError() || $response->status() === 429) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Product Service sedang mengalami gangguan.'
             );
         }
@@ -41,7 +45,7 @@ class ProductService
         }
 
         if (!$response->successful()) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Product Service mengembalikan respons yang tidak valid.'
             );
         }
@@ -52,7 +56,7 @@ class ProductService
             !is_array($product)
             || !isset($product['id'], $product['name'], $product['price'], $product['stock'])
         ) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Format data produk dari Product Service tidak valid.'
             );
         }
@@ -63,19 +67,12 @@ class ProductService
     public function decrementStock(array $items): void
     {
         try {
-            $response = Http::baseUrl(
-                rtrim(config('services.product.url'), '/')
-            )
-                ->acceptJson()
-                ->connectTimeout(2)
-                ->timeout(5)
-                ->post('/products/stock/decrement', [
-                    'items' => $items,
-                ]);
+            $response = $this->client()->post('/products/stock/decrement', [
+                'items' => $items,
+            ]);
         } catch (ConnectionException $e) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Product Service tidak dapat dihubungi untuk memperbarui stok.',
-                0,
                 $e
             );
         }
@@ -88,7 +85,7 @@ class ProductService
         }
 
         if (!$response->successful()) {
-            throw new RuntimeException(
+            throw new ServiceUnavailableException(
                 'Product Service gagal memperbarui stok.'
             );
         }

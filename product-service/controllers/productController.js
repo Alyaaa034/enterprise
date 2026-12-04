@@ -1,6 +1,44 @@
 const productModel = require('../models/productModel');
 const validateImage = require('./imageValidation');
 
+function parsePositiveId(rawId) {
+    const id = Number(rawId);
+    return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function validateProductPayload(body) {
+    const { name, description, price, stock, image } = body ?? {};
+
+    if (typeof name !== 'string' || name.trim() === '' || price === undefined || price === null || stock === undefined || stock === null) {
+        return { error: 'Field name, price, dan stock wajib diisi' };
+    }
+
+    const numericPrice = typeof price === 'boolean' || price === '' ? NaN : Number(price);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+        return { error: 'Field price harus berupa angka minimal 0' };
+    }
+
+    const numericStock = typeof stock === 'boolean' || stock === '' ? NaN : Number(stock);
+    if (!Number.isInteger(numericStock) || numericStock < 0) {
+        return { error: 'Field stock harus berupa bilangan bulat minimal 0' };
+    }
+
+    const imageError = validateImage(image);
+    if (imageError) {
+        return { error: imageError };
+    }
+
+    return {
+        data: {
+            name: name.trim(),
+            description: description || null,
+            price: numericPrice,
+            stock: numericStock,
+            image: image.trim(),
+        },
+    };
+}
+
 async function index(req, res) {
     try {
         const products = await productModel.getAllProducts();
@@ -18,7 +56,12 @@ async function index(req, res) {
 
 async function show(req, res) {
     try {
-        const product = await productModel.getProductById(req.params.id);
+        const id = parsePositiveId(req.params.id);
+        if (!id) {
+            return res.status(400).json({ message: 'ID produk tidak valid' });
+        }
+
+        const product = await productModel.getProductById(id);
 
         if (!product) {
             return res.status(404).json({
@@ -79,13 +122,13 @@ async function decrementStock(req, res) {
 }
 
 async function store(req, res) {
-    const imageError = validateImage(req.body.image);
-    if (imageError) {
-        return res.status(400).json({ message: imageError });
+    const { error: validationError, data } = validateProductPayload(req.body);
+    if (validationError) {
+        return res.status(400).json({ message: validationError });
     }
 
     try {
-        const product = await productModel.createProduct(req.body);
+        const product = await productModel.createProduct(data);
         res.status(201).json({
             message: 'Produk berhasil ditambahkan',
             data: product,
@@ -100,13 +143,24 @@ async function store(req, res) {
 
 async function update(req, res) {
     try {
-        const product = await productModel.updateProduct(req.params.id, req.body);
+        const id = parsePositiveId(req.params.id);
+        if (!id) {
+            return res.status(400).json({ message: 'ID produk tidak valid' });
+        }
 
-        if (!product) {
+        const { error: validationError, data } = validateProductPayload(req.body);
+        if (validationError) {
+            return res.status(400).json({ message: validationError });
+        }
+
+        const existing = await productModel.getProductById(id);
+        if (!existing) {
             return res.status(404).json({
                 message: 'Produk tidak ditemukan',
             });
         }
+
+        const product = await productModel.updateProduct(id, data);
 
         res.json({
             message: 'Produk berhasil diperbarui',
@@ -122,7 +176,12 @@ async function update(req, res) {
 
 async function destroy(req, res) {
     try {
-        const deleted = await productModel.deleteProduct(req.params.id);
+        const id = parsePositiveId(req.params.id);
+        if (!id) {
+            return res.status(400).json({ message: 'ID produk tidak valid' });
+        }
+
+        const deleted = await productModel.deleteProduct(id);
 
         if (!deleted) {
             return res.status(404).json({

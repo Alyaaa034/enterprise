@@ -9,7 +9,10 @@ class ProductService
 {
     public function getProduct(int $productId): ?array
     {
-        $response = Http::baseUrl(config('services.product.url'))
+        $response = Http::baseUrl(rtrim(config('services.product.url'), '/'))
+            ->acceptJson()
+            ->connectTimeout(2)
+            ->timeout(5)
             ->get("/products/{$productId}");
 
         if ($response->notFound()) {
