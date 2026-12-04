@@ -9,3 +9,6 @@ const BASE_URL = import.meta.env.VITE_API_GATEWAY_URL || import.meta.env.VITE_PR
 export const getProducts = () => request(BASE_URL, '/products').then((res) => res.data)
 
 export const getProduct = (id) => request(BASE_URL, `/products/${id}`).then((res) => res.data)
+
+export const deleteProduct = (id) =>
+  request(BASE_URL, `/products/${id}`, { method: 'DELETE' })

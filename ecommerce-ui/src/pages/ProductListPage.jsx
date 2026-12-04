@@ -9,7 +9,7 @@ import ProductCard from '../components/ProductCard'
 import ProductImage from '../components/ProductImage'
 import { formatRupiah } from '../utils/format'
 
-export default function ProductListPage({ userId, onUserChange }) {
+export default function ProductListPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('q') || ''
   const { loading, data, error, reload } = useAsync(
@@ -138,7 +138,7 @@ export default function ProductListPage({ userId, onUserChange }) {
 
   return (
     <>
-      <Navbar userId={userId} onUserChange={onUserChange} />
+      <Navbar />
 
       <section className="hero-banner">
         <div className="container hero-content">
@@ -437,7 +437,6 @@ export default function ProductListPage({ userId, onUserChange }) {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      userId={userId}
                     />
                   ))
                 ) : (

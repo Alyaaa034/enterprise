@@ -18,7 +18,7 @@ function formatOrderDate(value) {
       }).format(date)
 }
 
-export default function CheckoutPage({ userId, onUserChange }) {
+export default function CheckoutPage() {
   const { orderId } = useParams()
   const { loading, data, error, reload } = useAsync(
     () => getOrder(orderId),
@@ -48,7 +48,7 @@ export default function CheckoutPage({ userId, onUserChange }) {
 
   return (
     <>
-      <Navbar userId={userId} onUserChange={onUserChange} />
+      <Navbar />
 
       <main className="container checkout-page">
         <div className="page-header">

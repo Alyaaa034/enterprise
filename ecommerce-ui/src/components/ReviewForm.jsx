@@ -1,10 +1,24 @@
-
 import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 
-export default function ReviewForm({ productId, userId, onSubmit }) {
+export default function ReviewForm({ productId, onSubmit }) {
+  const { user } = useAuth()
+  const location = useLocation()
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  if (!user) {
+    return (
+      <p className="muted">
+        <Link to="/login" state={{ from: location.pathname }}>
+          Masuk
+        </Link>{' '}
+        untuk menulis ulasan.
+      </p>
+    )
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -16,7 +30,7 @@ export default function ReviewForm({ productId, userId, onSubmit }) {
     try {
       const result = await onSubmit(
         productId,
-        userId,
+        user.id,
         rating,
         comment.trim(),
       )
@@ -32,7 +46,7 @@ export default function ReviewForm({ productId, userId, onSubmit }) {
 
   return (
     <form onSubmit={handleSubmit} className="review-form">
-      <h3>Tulis Ulasan</h3>
+      <h3>Tulis Ulasan sebagai {user.name}</h3>
 
       <label>
         Rating

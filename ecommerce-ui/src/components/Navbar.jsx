@@ -1,10 +1,20 @@
 
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 
-export default function Navbar({ userId, onUserChange }) {
+export default function Navbar() {
+  const { user, logout } = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
+
+  const isExploreActive =
+    location.pathname === '/' || location.pathname.startsWith('/products/')
+  const isCartActive = location.pathname.startsWith('/cart')
+  const isOrdersActive =
+    location.pathname.startsWith('/orders') ||
+    location.pathname.startsWith('/checkout/')
 
   const handleSearch = (event) => {
     event.preventDefault()
@@ -51,11 +61,19 @@ export default function Navbar({ userId, onUserChange }) {
         </form>
 
         <nav className="nav-links">
-          <Link to="/#produk" className="nav-item">
+          <Link
+            to="/#produk"
+            className={`nav-item${isExploreActive ? ' active' : ''}`}
+            aria-current={isExploreActive ? 'page' : undefined}
+          >
             Jelajahi
           </Link>
 
-          <Link to="/cart" className="nav-cart">
+          <Link
+            to="/cart"
+            className={`nav-cart${isCartActive ? ' active' : ''}`}
+            aria-current={isCartActive ? 'page' : undefined}
+          >
             <svg
               viewBox="0 0 24 24"
               width="19"
@@ -74,7 +92,11 @@ export default function Navbar({ userId, onUserChange }) {
             <span>Keranjang</span>
           </Link>
 
-          <Link to="/orders" className="nav-orders">
+          <Link
+            to="/orders"
+            className={`nav-orders${isOrdersActive ? ' active' : ''}`}
+            aria-current={isOrdersActive ? 'page' : undefined}
+          >
             <svg
               viewBox="0 0 24 24"
               width="18"
@@ -93,19 +115,42 @@ export default function Navbar({ userId, onUserChange }) {
           </Link>
         </nav>
 
-        <div className="user-selector">
-          <select
-            id="user-id"
-            value={userId}
-            onChange={(event) => onUserChange(event.target.value)}
-            aria-label="Pilih akun pengguna"
-          >
-            {[1, 2, 3, 4, 5].map((id) => (
-              <option key={id} value={String(id)}>
-                User {id}
-              </option>
-            ))}
-          </select>
+        <div className="user-selector nav-auth">
+          {user ? (
+            <>
+              <span className="nav-user-pill" title={user.name}>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20a8 8 0 0 1 16 0" />
+                </svg>
+                <span className="nav-user-name">{user.name}</span>
+                {user.role === 'admin' && (
+                  <span className="nav-role-badge">Admin</span>
+                )}
+              </span>
+              <button
+                type="button"
+                className="nav-logout-btn"
+                onClick={logout}
+              >
+                Keluar
+              </button>
+            </>
+          ) : (
+            <Link to="/login" className="nav-login-btn">
+              Masuk
+            </Link>
+          )}
         </div>
       </div>
     </header>

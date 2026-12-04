@@ -1,9 +1,10 @@
 
-import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { useAsync } from '../hooks/useAsync'
 import { getProductDetail } from '../api/aggregate'
-import { getProducts } from '../api/productApi'
+import { deleteProduct, getProducts } from '../api/productApi'
 import { addToCart } from '../api/cartApi'
 import { getProductReviews, createReview } from '../api/reviewApi'
 import { describeError, formatRupiah } from '../utils/format'
@@ -14,8 +15,11 @@ import ReviewForm from '../components/ReviewForm'
 import ProductImage from '../components/ProductImage'
 import ProductCard from '../components/ProductCard'
 
-export default function ProductDetailPage({ userId, onUserChange }) {
+export default function ProductDetailPage() {
   const { id } = useParams()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const { loading, data, error, reload } = useAsync(
     () => getProductDetail(id),
@@ -32,6 +36,33 @@ export default function ProductDetailPage({ userId, onUserChange }) {
   const [cartLoading, setCartLoading] = useState(false)
   const [cartMessage, setCartMessage] = useState('')
   const [cartError, setCartError] = useState(false)
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
+  const [deleteStep, setDeleteStep] = useState(0)
+  const [deleting, setDeleting] = useState(false)
+  const adminMenuRef = useRef(null)
+
+  useEffect(() => {
+    if (!adminMenuOpen) return undefined
+
+    const handleClickOutside = (event) => {
+      if (adminMenuRef.current && !adminMenuRef.current.contains(event.target)) {
+        setAdminMenuOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setAdminMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [adminMenuOpen])
 
   const [reviews, setReviews] = useState(null)
   const [reviewsError, setReviewsError] = useState(null)
@@ -84,18 +115,39 @@ export default function ProductDetailPage({ userId, onUserChange }) {
   const handleAddToCart = async () => {
     if (!data?.product) return
 
+    if (!user) {
+      navigate('/login', { state: { from: location.pathname } })
+      return
+    }
+
     setCartLoading(true)
     setCartMessage('')
     setCartError(false)
 
     try {
-      await addToCart(userId, data.product.id, quantity)
+      await addToCart(user.id, data.product.id, quantity)
       setCartMessage('Produk berhasil ditambahkan ke keranjang.')
     } catch (err) {
       setCartError(true)
-      setCartMessage(err.message || 'Gagal menambahkan produk ke keranjang.')
+      setCartMessage(describeError(err) || 'Gagal menambahkan produk ke keranjang.')
     } finally {
       setCartLoading(false)
+    }
+  }
+
+  const handleDeleteProduct = async () => {
+    if (!data?.product || deleting) return
+
+    setDeleting(true)
+    try {
+      await deleteProduct(data.product.id)
+      navigate('/')
+    } catch (err) {
+      setDeleteStep(0)
+      setCartError(true)
+      setCartMessage(describeError(err))
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -125,7 +177,7 @@ export default function ProductDetailPage({ userId, onUserChange }) {
 
   return (
     <>
-      <Navbar userId={userId} onUserChange={onUserChange} />
+      <Navbar />
 
       <main className="container">
         <nav className="breadcrumbs" aria-label="Breadcrumb">
@@ -151,9 +203,95 @@ export default function ProductDetailPage({ userId, onUserChange }) {
                 </div>
 
                 <div className="product-detail-info">
-                  <span className="detail-eyebrow">
-                    {data.product.category || 'PILIHAN BELANJA.KITA'}
-                  </span>
+                  <div className="detail-info-top">
+                    <span className="detail-eyebrow">
+                      {data.product.category || 'PILIHAN BELANJA.KITA'}
+                    </span>
+
+                    {user?.role === 'admin' && (
+                      <div className="admin-menu" ref={adminMenuRef}>
+                        <button
+                          type="button"
+                          className="admin-menu-trigger"
+                          aria-haspopup="menu"
+                          aria-expanded={adminMenuOpen}
+                          aria-label="Menu aksi admin"
+                          title="Opsi produk"
+                          onClick={() => setAdminMenuOpen((prev) => !prev)}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="currentColor"
+                            aria-hidden="true"
+                          >
+                            <circle cx="12" cy="5" r="1.8" />
+                            <circle cx="12" cy="12" r="1.8" />
+                            <circle cx="12" cy="19" r="1.8" />
+                          </svg>
+                        </button>
+
+                        {adminMenuOpen && (
+                          <div className="admin-menu-dropdown" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="admin-menu-item"
+                              onClick={() => {
+                                setAdminMenuOpen(false)
+                                setCartError(false)
+                                setCartMessage('Fitur edit produk belum tersedia.')
+                              }}
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                width="15"
+                                height="15"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M12 20h9" />
+                                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                              </svg>
+                              <span>Edit Produk</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="admin-menu-item is-danger"
+                              onClick={() => {
+                                setAdminMenuOpen(false)
+                                setDeleteStep(1)
+                              }}
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                width="15"
+                                height="15"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M3 6h18" />
+                                <path d="M8 6V4h8v2" />
+                                <path d="M19 6l-1 14H6L5 6" />
+                              </svg>
+                              <span>Hapus Produk</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <h1>{data.product.name}</h1>
                   <div className="detail-rating">
                     <StarRating rating={currentReviews?.summary} />
@@ -268,7 +406,6 @@ export default function ProductDetailPage({ userId, onUserChange }) {
 
                 <ReviewForm
                   productId={data.product.id}
-                  userId={userId}
                   onSubmit={handleReviewSubmit}
                 />
 
@@ -315,7 +452,6 @@ export default function ProductDetailPage({ userId, onUserChange }) {
                       <ProductCard
                         key={product.id}
                         product={product}
-                        userId={userId}
                       />
                     ))}
                   </div>
@@ -327,6 +463,59 @@ export default function ProductDetailPage({ userId, onUserChange }) {
           )}
         </AsyncView>
       </main>
+
+      {deleteStep > 0 && data?.product && (
+        <div
+          className="confirm-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+        >
+          <div className="confirm-modal">
+            <span className="catalog-eyebrow">
+              KONFIRMASI {deleteStep}/2
+            </span>
+            <h3 id="delete-modal-title">
+              {deleteStep === 1
+                ? 'Hapus produk ini?'
+                : 'Konfirmasi terakhir penghapusan'}
+            </h3>
+            <p className="muted">
+              {deleteStep === 1
+                ? `Apakah Anda yakin ingin menghapus "${data.product.name}"?`
+                : `Data "${data.product.name}" akan dihapus permanen dan tidak bisa dikembalikan. Lanjutkan?`}
+            </p>
+            <div className="confirm-modal-actions">
+              <button
+                type="button"
+                className="confirm-cancel-btn"
+                onClick={() => setDeleteStep(0)}
+                disabled={deleting}
+              >
+                Batal
+              </button>
+              {deleteStep === 1 ? (
+                <button
+                  type="button"
+                  className="confirm-next-btn"
+                  onClick={() => setDeleteStep(2)}
+                >
+                  Lanjutkan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={handleDeleteProduct}
+                  disabled={deleting}
+                >
+                  {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

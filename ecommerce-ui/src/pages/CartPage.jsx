@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { useAsync } from '../hooks/useAsync'
 import { getCartDetail } from '../api/aggregate'
 import { createOrder } from '../api/orderApi'
@@ -14,7 +15,9 @@ import Navbar from '../components/Navbar'
 import AsyncView from '../components/AsyncView'
 import ProductImage from '../components/ProductImage'
 
-export default function CartPage({ userId, onUserChange }) {
+export default function CartPage() {
+  const { user } = useAuth()
+  const userId = user.id
   const navigate = useNavigate()
   const { loading, data, error, reload } = useAsync(
     () => getCartDetail(userId),
@@ -91,7 +94,7 @@ export default function CartPage({ userId, onUserChange }) {
 
   return (
     <>
-      <Navbar userId={userId} onUserChange={onUserChange} />
+      <Navbar />
 
       <main className="container">
         <div className="page-header">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import AsyncView from '../components/AsyncView'
 import Navbar from '../components/Navbar'
 import ProductImage from '../components/ProductImage'
@@ -15,9 +16,9 @@ function formatOrderDate(value) {
   return Number.isNaN(date.getTime())
     ? ''
     : new Intl.DateTimeFormat('id-ID', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(date)
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date)
 }
 
 function OrderItemPreview({ item }) {
@@ -45,7 +46,9 @@ function OrderItemPreview({ item }) {
   )
 }
 
-export default function OrdersPage({ userId, onUserChange }) {
+export default function OrdersPage() {
+  const { user } = useAuth()
+  const userId = user.id
   const { loading, data: orders, error, reload } = useAsync(
     () => getUserOrders(userId),
     [userId],
@@ -55,7 +58,7 @@ export default function OrdersPage({ userId, onUserChange }) {
 
   return (
     <>
-      <Navbar userId={userId} onUserChange={onUserChange} />
+      <Navbar />
 
       <main className="container orders-page">
         <div className="page-header">

@@ -1,12 +1,16 @@
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { addToCart } from '../api/cartApi'
 import { formatRupiah } from '../utils/format'
 import StarRating from './StarRating'
 import ProductImage from './ProductImage'
 
-export default function ProductCard({ product, userId }) {
+export default function ProductCard({ product }) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
@@ -15,12 +19,17 @@ export default function ProductCard({ product, userId }) {
   const handleAddToCart = async () => {
     if (loading || !inStock) return
 
+    if (!user) {
+      navigate('/login', { state: { from: location.pathname } })
+      return
+    }
+
     setLoading(true)
     setMessage('')
     setIsError(false)
 
     try {
-      await addToCart(userId, product.id, 1)
+      await addToCart(user.id, product.id, 1)
       setMessage('Berhasil ditambahkan ke keranjang.')
     } catch (error) {
       setIsError(true)
