@@ -10,6 +10,7 @@ use App\Services\CartService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 use UnexpectedValueException;
@@ -60,6 +61,13 @@ class CartController extends Controller
         int $id
     ): JsonResponse {
         try {
+            $existing = $this->cartService->findItem($id);
+            if ($this->isForbiddenForOwner($request, (int) $existing->user_id)) {
+                return response()->json([
+                    'message' => 'Item ini bukan milikmu.',
+                ], 403);
+            }
+
             $data = $request->validated();
             $item = $this->cartService->updateQuantity(
                 $id,
@@ -79,9 +87,16 @@ class CartController extends Controller
         }
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         try {
+            $existing = $this->cartService->findItem($id);
+            if ($this->isForbiddenForOwner($request, (int) $existing->user_id)) {
+                return response()->json([
+                    'message' => 'Item ini bukan milikmu.',
+                ], 403);
+            }
+
             $this->cartService->removeItem($id);
 
             return response()->json([
@@ -94,6 +109,20 @@ class CartController extends Controller
         } catch (Throwable $e) {
             return $this->errorResponse($e, 'menghapus item', ['id' => $id]);
         }
+    }
+
+    private function isForbiddenForOwner(Request $request, int $ownerId): bool
+    {
+        $actorId = $request->header('X-User-Id');
+        if ($actorId === null) {
+            return false;
+        }
+
+        if ($request->header('X-User-Role') === 'admin') {
+            return false;
+        }
+
+        return !ctype_digit((string) $actorId) || (int) $actorId !== $ownerId;
     }
 
     public function clear(int $userId): JsonResponse

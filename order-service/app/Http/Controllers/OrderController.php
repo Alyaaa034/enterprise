@@ -13,6 +13,7 @@ use App\Services\OrderService;
 use App\Services\PaymentService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -88,7 +89,7 @@ class OrderController extends Controller
     }
 
     // Mengambil detail pesanan berdasarkan ID.
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         if (!ctype_digit($id) || (int) $id < 1) {
             return response()->json([
@@ -105,6 +106,12 @@ class OrderController extends Controller
                 ], 404);
             }
 
+            if ($this->isForbiddenForOwner($request, (string) $order->user_id)) {
+                return response()->json([
+                    'message' => 'Pesanan ini bukan milikmu.',
+                ], 403);
+            }
+
             return response()->json([
                 'message' => 'Detail pesanan berhasil diambil.',
                 'data' => $order,
@@ -117,7 +124,7 @@ class OrderController extends Controller
     }
 
     // Memproses pembayaran pesanan.
-    public function pay(string $id): JsonResponse
+    public function pay(Request $request, string $id): JsonResponse
     {
         if (!ctype_digit($id) || (int) $id < 1) {
             return response()->json([
@@ -126,6 +133,19 @@ class OrderController extends Controller
         }
 
         try {
+            $existing = $this->orderQueryService->findById((int) $id);
+            if (!$existing) {
+                return response()->json([
+                    'message' => 'Pesanan tidak ditemukan.',
+                ], 404);
+            }
+
+            if ($this->isForbiddenForOwner($request, (string) $existing->user_id)) {
+                return response()->json([
+                    'message' => 'Pesanan ini bukan milikmu.',
+                ], 403);
+            }
+
             $order = $this->paymentService->pay((int) $id);
 
             return response()->json([
@@ -154,6 +174,20 @@ class OrderController extends Controller
                 'order_id' => $id,
             ]);
         }
+    }
+
+    private function isForbiddenForOwner(Request $request, string $ownerId): bool
+    {
+        $actorId = $request->header('X-User-Id');
+        if ($actorId === null) {
+            return false;
+        }
+
+        if ($request->header('X-User-Role') === 'admin') {
+            return false;
+        }
+
+        return !ctype_digit((string) $actorId) || (string) ((int) $actorId) !== $ownerId;
     }
 
     private function errorResponse(

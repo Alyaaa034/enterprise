@@ -124,9 +124,21 @@ def create_review():
         return _handle_exception(exc)
 
 
+def _can_manage(review):
+    if request.headers.get("X-User-Role") == "admin":
+        return True
+    actor_id = request.headers.get("X-User-Id", "")
+    return actor_id.isdigit() and review["user_id"] == int(actor_id)
+
+
 def update_review(review_id):
     try:
         data = request.get_json(silent=True)
+        review = review_service.get_review(review_id)
+        if not _can_manage(review):
+            return _error_response(
+                "Kamu tidak boleh mengubah review milik user lain", 403
+            )
         result = review_service.update_review(review_id, data)
         return jsonify({
             "message": "Berhasil memperbarui review",
@@ -138,6 +150,11 @@ def update_review(review_id):
 
 def delete_review(review_id):
     try:
+        review = review_service.get_review(review_id)
+        if not _can_manage(review):
+            return _error_response(
+                "Kamu tidak boleh menghapus review milik user lain", 403
+            )
         review_service.delete_review(review_id)
         return jsonify({"message": "Berhasil menghapus review"}), 200
     except Exception as exc:

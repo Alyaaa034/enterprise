@@ -43,6 +43,17 @@ class CartService
         return $item;
     }
 
+    public function findItem(int $id): CartItem
+    {
+        $item = CartItem::find($id);
+
+        if (!$item) {
+            throw new CartItemNotFoundException($id);
+        }
+
+        return $item;
+    }
+
     public function updateQuantity(int $id, int $quantity): CartItem
     {
         $item = CartItem::find($id);
