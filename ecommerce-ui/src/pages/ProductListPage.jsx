@@ -26,11 +26,14 @@ export default function ProductListPage() {
   const [ratingFilter, setRatingFilter] = useState('all')
   const [filterOpen, setFilterOpen] = useState(false)
 
-  const featuredProduct = (data || []).find((product) =>
+  const products = useMemo(() => data?.products || [], [data])
+  const meta = data?.meta || { stale: false, degraded: [] }
+
+  const featuredProduct = products.find((product) =>
     /laptop|asus|acer|notebook/i.test(product.name || ''),
-  ) || (data || []).find((product) =>
+  ) || products.find((product) =>
     /smartwatch|watch/i.test(product.name || ''),
-  ) || data?.[0]
+  ) || products[0]
 
   const activeFilterCount =
     (category !== 'all' ? 1 : 0) +
@@ -54,15 +57,15 @@ export default function ProductListPage() {
   const categories = useMemo(() => {
     return [
       ...new Set(
-        (data || [])
+        products
           .map((product) => getProductCategory(product))
           .filter(Boolean),
       ),
     ].sort()
-  }, [data])
+  }, [products])
 
   const filteredProducts = useMemo(() => {
-    let result = [...(data || [])]
+    let result = [...products]
 
     if (search.trim()) {
       const query = search.trim().toLowerCase()
@@ -127,7 +130,7 @@ export default function ProductListPage() {
     }
 
     return result
-  }, [data, search, category, ratingFilter, minPrice, maxPrice, sort])
+  }, [products, search, category, ratingFilter, minPrice, maxPrice, sort])
 
   function resetFilters() {
     setSearchParams({}, { replace: true })
@@ -264,6 +267,11 @@ export default function ProductListPage() {
         </div>
 
         <AsyncView loading={loading} error={error} onRetry={reload}>
+          {meta.stale && (
+            <p className="alert alert-info" role="status">
+              Daftar produk ditampilkan dari data terakhir yang tersimpan. Stok dan harga mungkin belum yang terbaru.
+            </p>
+          )}
           <div className="catalog-layout" id="produk">
             <aside className={filterOpen ? 'catalog-sidebar open' : 'catalog-sidebar'}>
               <div className="filter-sidebar-heading">
@@ -293,10 +301,10 @@ export default function ProductListPage() {
                     onChange={() => setCategory('all')}
                   />
                   <span>Semua kategori</span>
-                  <small>{data?.length || 0}</small>
+                  <small>{products.length}</small>
                 </label>
                 {categories.map((item) => {
-                  const count = (data || []).filter(
+                  const count = products.filter(
                     (product) => getProductCategory(product) === item,
                   ).length
 
@@ -436,7 +444,7 @@ export default function ProductListPage() {
 
                 <p>
                   <strong>{filteredProducts.length}</strong> dari{' '}
-                  <strong>{data?.length || 0}</strong> produk
+                  <strong>{products.length}</strong> produk
                 </p>
               </div>
 

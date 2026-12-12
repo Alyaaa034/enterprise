@@ -2,23 +2,30 @@
 // src/api/aggregate.js
 // Menggabungkan data dari beberapa service untuk kebutuhan UI.
 
-import { getProducts, getProduct } from './productApi'
+import { getProduct } from './productApi'
 import { getCart } from './cartApi'
 import { getProductReviews } from './reviewApi'
+import { request } from './http'
+
+const GATEWAY_URL = import.meta.env.VITE_API_GATEWAY_URL || import.meta.env.VITE_PRODUCT_URL
 
 export async function getProductsWithRating() {
-  const products = await getProducts()
+  const { data, meta } = await request(GATEWAY_URL, '/catalog')
+  const products = (data || []).map((product) => ({
+    ...product,
+    rating:
+      product.reviewCount === null
+        ? null
+        : {
+            average_rating: product.rating ?? 0,
+            total_reviews: product.reviewCount ?? 0,
+          },
+  }))
 
-  return Promise.all(
-    products.map(async (product) => {
-      try {
-        const reviewData = await getProductReviews(product.id)
-        return { ...product, rating: reviewData.summary }
-      } catch {
-        return { ...product, rating: null }
-      }
-    }),
-  )
+  return {
+    products,
+    meta: meta ?? { stale: false, degraded: [] },
+  }
 }
 
 export async function getProductDetail(id) {

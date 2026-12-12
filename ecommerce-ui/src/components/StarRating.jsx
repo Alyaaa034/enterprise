@@ -1,5 +1,14 @@
 
 export default function StarRating({ rating }) {
+  if (rating === null) {
+    return (
+      <span className="rating rating-empty" aria-label="Rating tidak tersedia">
+        <span className="rating-stars" aria-hidden="true">☆☆☆☆☆</span>
+        <span>Rating tidak tersedia</span>
+      </span>
+    )
+  }
+
   if (!rating || !rating.total_reviews) {
     return (
       <span className="rating rating-empty" aria-label="Belum ada ulasan">
