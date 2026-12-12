@@ -1,6 +1,7 @@
 
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
 import { useAsync } from '../hooks/useAsync'
 import { getProductsWithRating } from '../api/aggregate'
 import Navbar from '../components/Navbar'
@@ -10,6 +11,7 @@ import ProductImage from '../components/ProductImage'
 import { formatRupiah } from '../utils/format'
 
 export default function ProductListPage() {
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('q') || ''
   const { loading, data, error, reload } = useAsync(
@@ -249,9 +251,16 @@ export default function ProductListPage() {
             </p>
           </div>
 
-          <button onClick={reload} disabled={loading}>
-            {loading ? 'Memuat...' : 'Muat Ulang'}
-          </button>
+          <div className="page-header-actions">
+            {user?.role === 'admin' && (
+              <Link to="/admin/products/new" className="admin-product-action">
+                Tambah Barang
+              </Link>
+            )}
+            <button type="button" onClick={reload} disabled={loading}>
+              {loading ? 'Memuat...' : 'Muat Ulang'}
+            </button>
+          </div>
         </div>
 
         <AsyncView loading={loading} error={error} onRetry={reload}>

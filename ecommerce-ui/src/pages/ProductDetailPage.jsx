@@ -234,15 +234,10 @@ export default function ProductDetailPage() {
 
                         {adminMenuOpen && (
                           <div className="admin-menu-dropdown" role="menu">
-                            <button
-                              type="button"
+                            <Link
+                              to={`/admin/products/${data.product.id}/edit`}
                               role="menuitem"
                               className="admin-menu-item"
-                              onClick={() => {
-                                setAdminMenuOpen(false)
-                                setCartError(false)
-                                setCartMessage('Fitur edit produk belum tersedia.')
-                              }}
                             >
                               <svg
                                 viewBox="0 0 24 24"
@@ -259,7 +254,7 @@ export default function ProductDetailPage() {
                                 <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                               </svg>
                               <span>Edit Produk</span>
-                            </button>
+                            </Link>
 
                             <button
                               type="button"

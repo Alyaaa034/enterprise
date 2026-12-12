@@ -141,6 +141,8 @@ services:
     build: ./gateway
     ports:
       - "8080:8080"
+    env_file:
+      - ./gateway/.env
     environment:
       PORT: 8080
       PRODUCT_SERVICE_URL: http://product-service:3000

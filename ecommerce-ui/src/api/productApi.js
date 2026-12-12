@@ -10,5 +10,13 @@ export const getProducts = () => request(BASE_URL, '/products').then((res) => re
 
 export const getProduct = (id) => request(BASE_URL, `/products/${id}`).then((res) => res.data)
 
+export const createProduct = (product) =>
+  request(BASE_URL, '/products', { method: 'POST', body: product })
+    .then((res) => res.data)
+
+export const updateProduct = (id, product) =>
+  request(BASE_URL, `/products/${id}`, { method: 'PUT', body: product })
+    .then((res) => res.data)
+
 export const deleteProduct = (id) =>
   request(BASE_URL, `/products/${id}`, { method: 'DELETE' })
