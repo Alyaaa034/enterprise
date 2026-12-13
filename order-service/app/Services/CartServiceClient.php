@@ -4,11 +4,15 @@ namespace App\Services;
 
 use App\Exceptions\ServiceUnavailableException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 class CartServiceClient
 {
+    private const RETRYABLE_STATUS = [408, 429, 502, 503, 504];
+
     private function client()
     {
         return Http::baseUrl(rtrim(config('services.cart.url'), '/'))
@@ -20,7 +24,17 @@ class CartServiceClient
     public function getCart(int $userId): array
     {
         $response = $this->sendRequest(
-            fn () => $this->client()->get("/carts/{$userId}")
+            fn () => Http::baseUrl(rtrim(config('services.cart.url'), '/'))
+                ->acceptJson()
+                ->connectTimeout(1)
+                ->timeout(1)
+                ->retry(
+                    2,
+                    fn (int $attempt): int => $attempt * 100,
+                    fn (Throwable $exception): bool => $this->shouldRetry($exception),
+                    throw: false,
+                )
+                ->get("/carts/{$userId}")
         );
 
         if ($response->status() === 404) {
@@ -75,5 +89,15 @@ class CartServiceClient
                 $e
             );
         }
+    }
+
+    private function shouldRetry(Throwable $exception): bool
+    {
+        if ($exception instanceof ConnectionException) {
+            return true;
+        }
+
+        return $exception instanceof RequestException
+            && in_array($exception->response->status(), self::RETRYABLE_STATUS, true);
     }
 }

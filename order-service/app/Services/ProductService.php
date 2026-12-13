@@ -7,10 +7,14 @@ use App\Exceptions\ProductNotFoundException;
 use App\Exceptions\ServiceUnavailableException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 class ProductService
 {
+    private const RETRYABLE_STATUS = [408, 429, 502, 503, 504];
+
     private function client(): PendingRequest
     {
         return Http::baseUrl(
@@ -24,7 +28,19 @@ class ProductService
     public function getProduct(int $productId): array
     {
         try {
-            $response = $this->client()->get("/products/{$productId}");
+            $response = Http::baseUrl(
+                rtrim(config('services.product.url'), '/')
+            )
+                ->acceptJson()
+                ->connectTimeout(1)
+                ->timeout(1)
+                ->retry(
+                    2,
+                    fn (int $attempt): int => $attempt * 100,
+                    fn (Throwable $exception): bool => $this->shouldRetry($exception),
+                    throw: false,
+                )
+                ->get("/products/{$productId}");
         } catch (ConnectionException $e) {
             throw new ServiceUnavailableException(
                 'Product Service tidak dapat dihubungi.',
@@ -89,5 +105,15 @@ class ProductService
                 'Product Service gagal memperbarui stok.'
             );
         }
+    }
+
+    private function shouldRetry(Throwable $exception): bool
+    {
+        if ($exception instanceof ConnectionException) {
+            return true;
+        }
+
+        return $exception instanceof RequestException
+            && in_array($exception->response->status(), self::RETRYABLE_STATUS, true);
     }
 }
