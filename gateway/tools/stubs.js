@@ -32,6 +32,7 @@ function startStubs({
     reviewPort = 0,
     cartPort = 0,
     orderPort = 0,
+    host = process.env.STUB_HOST || '127.0.0.1',
 } = {}) {
     let products = structuredClone(defaultProducts);
 
@@ -64,7 +65,7 @@ function startStubs({
     });
 
     const listen = (server, port) =>
-        new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port)));
+        new Promise((resolve) => server.listen(port, host, () => resolve(server.address().port)));
 
     return Promise.all([
         listen(productServer, productPort),
@@ -88,13 +89,18 @@ function startStubs({
 }
 
 if (require.main === module) {
+    const arg = (name, fallback) => {
+        const index = process.argv.indexOf(`--${name}`);
+        return index === -1 ? fallback : process.argv[index + 1];
+    };
     const productPort = Number(process.env.PRODUCT_PORT ?? 3000);
     const reviewPort = Number(process.env.REVIEW_PORT ?? 3002);
     const cartPort = Number(process.env.CART_PORT ?? 3001);
     const orderPort = Number(process.env.ORDER_PORT ?? 3003);
-    startStubs({ productPort, reviewPort, cartPort, orderPort }).then(({ ports }) => {
+    const host = arg('host', process.env.STUB_HOST || '127.0.0.1');
+    startStubs({ productPort, reviewPort, cartPort, orderPort, host }).then(({ ports }) => {
         console.log(
-            `Stubs aktif -> product:${ports.product}, review:${ports.review}, cart:${ports.cart}, order:${ports.order}`,
+            `Stubs aktif (${host}) -> product:${ports.product}, review:${ports.review}, cart:${ports.cart}, order:${ports.order}`,
         );
     });
 }

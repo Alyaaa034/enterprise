@@ -1,0 +1,61 @@
+services:
+  stubs:
+    build: ./gateway
+    command: ["node", "tools/stubs.js", "--host", "0.0.0.0"]
+    environment:
+      PRODUCT_PORT: 3000
+      CART_PORT: 3001
+      REVIEW_PORT: 3002
+      ORDER_PORT: 3003
+
+  chaos-product:
+    build: ./gateway
+    command: ["node", "tools/chaos.js", "--host", "0.0.0.0", "--target", "http://product-service:3000", "--port", "3100"]
+    ports:
+      - "3100:3100"
+    depends_on:
+      product-service:
+        condition: service_started
+
+  chaos-cart:
+    build: ./gateway
+    command: ["node", "tools/chaos.js", "--host", "0.0.0.0", "--target", "http://cart-service:3001", "--port", "3101"]
+    ports:
+      - "3101:3101"
+    depends_on:
+      cart-service:
+        condition: service_started
+
+  chaos-review:
+    build: ./gateway
+    command: ["node", "tools/chaos.js", "--host", "0.0.0.0", "--target", "http://review-service:3002", "--port", "3102"]
+    ports:
+      - "3102:3102"
+    depends_on:
+      review-service:
+        condition: service_started
+
+  chaos-order:
+    build: ./gateway
+    command: ["node", "tools/chaos.js", "--host", "0.0.0.0", "--target", "http://stubs:3003", "--port", "3103"]
+    ports:
+      - "3103:3103"
+    depends_on:
+      stubs:
+        condition: service_started
+
+  gateway:
+    environment:
+      PRODUCT_SERVICE_URL: http://chaos-product:3100
+      CART_SERVICE_URL: http://chaos-cart:3101
+      REVIEW_SERVICE_URL: http://chaos-review:3102
+      ORDER_SERVICE_URL: http://chaos-order:3103
+    depends_on:
+      chaos-product:
+        condition: service_started
+      chaos-cart:
+        condition: service_started
+      chaos-review:
+        condition: service_started
+      chaos-order:
+        condition: service_started

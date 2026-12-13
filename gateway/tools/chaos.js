@@ -9,7 +9,7 @@ const defaults = {
     count: 2,
 };
 
-function createChaos({ target, port = 0 }) {
+function createChaos({ target, port = 0, host = process.env.CHAOS_HOST || '127.0.0.1' }) {
     let state = { ...defaults };
     let hits = 0;
     let failed = 0;
@@ -95,7 +95,7 @@ function createChaos({ target, port = 0 }) {
 
     return {
         server,
-        start: () => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ port: server.address().port }))),
+        start: () => new Promise((resolve) => server.listen(port, host, () => resolve({ port: server.address().port }))),
         stop: () => new Promise((resolve) => {
             server.closeAllConnections();
             server.close(resolve);
@@ -116,8 +116,9 @@ if (require.main === module) {
     };
     const target = arg('target', 'http://localhost:3002');
     const port = Number(arg('port', 3102));
-    createChaos({ target, port }).start().then((info) => {
-        console.log(`Chaos di http://127.0.0.1:${info.port}, meneruskan ke ${target}`);
+    const host = arg('host', process.env.CHAOS_HOST || '127.0.0.1');
+    createChaos({ target, port, host }).start().then((info) => {
+        console.log(`Chaos di http://${host}:${info.port}, meneruskan ke ${target}`);
     });
 }
 

@@ -77,21 +77,26 @@ async function setupChaosEnv(overrides = {}) {
 test('Chaos Scenario 1 & 3: Product Service down (drop) and slow response with timeout, retry, and stale fallback', async () => {
     const env = await setupChaosEnv();
     try {
-        // 1a. Empty cache + drop -> 502 with retry (3 hits), gateway stays alive
-        env.productChaos.set({ mode: 'drop' });
-        const emptyDrop = await fetch(`${env.gwUrl}/catalog`);
-        assert.equal(emptyDrop.status, 502);
-        assert.equal(env.productChaos.hits(), 3);
-
-        // 3a. Empty cache + slow (>120ms) -> 504 timeout within budgetMs (400ms)
+        // 3a. Empty cache + slow (>120ms) -> 504 timeout within budgetMs (400ms), 3 retry attempts
         env.productChaos.set({ mode: 'slow', delayMs: 300 });
         const tSlow = Date.now();
         const emptySlow = await fetch(`${env.gwUrl}/catalog`);
         const dSlow = Date.now() - tSlow;
         assert.equal(emptySlow.status, 504);
         assert.ok(dSlow >= 110 && dSlow < 600, `Expected bounded timeout/budget, got ${dSlow}ms`);
+        assert.equal(env.productChaos.hits(), 3);
 
-        // Populate cache via normal request
+        // Reset breaker failure counter via /products/1 without populating /catalog cache
+        env.productChaos.set({ mode: 'ok' });
+        assert.equal((await fetch(`${env.gwUrl}/products/1`)).status, 200);
+
+        // 1a. Empty cache + drop -> 502 with retry (3 hits), gateway stays alive
+        env.productChaos.set({ mode: 'drop' });
+        const emptyDrop = await fetch(`${env.gwUrl}/catalog`);
+        assert.equal(emptyDrop.status, 502);
+        assert.equal(env.productChaos.hits(), 3);
+
+        // Populate cache via normal request (also resets failure counter)
         env.productChaos.set({ mode: 'ok' });
         const okRes = await fetch(`${env.gwUrl}/catalog`);
         assert.equal(okRes.status, 200);
