@@ -61,22 +61,20 @@ function createUpstream({ name, url, config, fetchImpl = fetch, now = Date.now }
     });
 
     // Hanya menyediakan method GET agar method non-idempoten (POST/PUT/PATCH/DELETE) tidak diulang.
-    // Breaker membungkus retry agar satu request logis dihitung satu kali ke circuit breaker.
+    // Urutan sesuai PDF: Retry -> Circuit Breaker -> Timeout.
     function get(path, { headers, budgetMs = config.budgetMs } = {}) {
-        return breaker.execute(() =>
-            retry(
-                ({ remainingMs }) => {
-                    const timeoutMs = Math.max(1, Math.min(config.upstreamTimeoutMs, remainingMs));
-                    return attempt(name, `${url}${path}`, timeoutMs, headers, fetchImpl);
-                },
-                {
-                    retries: config.retries,
-                    baseMs: config.retryBaseMs,
-                    capMs: config.retryCapMs,
-                    budgetMs,
-                    shouldRetry: isRetryable,
-                },
-            ),
+        return retry(
+            ({ remainingMs }) => {
+                const timeoutMs = Math.max(1, Math.min(config.upstreamTimeoutMs, remainingMs));
+                return breaker.execute(() => attempt(name, `${url}${path}`, timeoutMs, headers, fetchImpl));
+            },
+            {
+                retries: config.retries,
+                baseMs: config.retryBaseMs,
+                capMs: config.retryCapMs,
+                budgetMs,
+                shouldRetry: isRetryable,
+            },
         );
     }
 

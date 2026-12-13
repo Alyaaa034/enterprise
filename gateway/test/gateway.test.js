@@ -864,7 +864,7 @@ test('createBreaker transitions closed -> open -> half-open -> closed with singl
     assert.equal(breaker.snapshot().retryAfterMs, 10000);
 });
 
-test('enforces per-service circuit breakers, logical retry counting, 404 immunity, /health/circuits RBAC, and recovery', async () => {
+test('enforces per-service circuit breakers, per-attempt retry counting, 404 immunity, /health/circuits RBAC, and recovery', async () => {
     let productMode = 'ok';
     let productHits = 0;
     let cartHits = 0;
@@ -872,10 +872,17 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
     const svcServer = http.createServer((request, response) => {
         if (request.url.startsWith('/products')) {
             productHits += 1;
-            if (productMode === 'fail503') {
+            if (productMode === 'failOnceThenOk' && productHits === 1) {
                 response.writeHead(503, { 'Content-Type': 'application/json' });
-                response.end(JSON.stringify({ message: 'product down' }));
+                response.end(JSON.stringify({ message: 'temporary fail' }));
                 return;
+            }
+            if (productMode === 'fail503' || productMode === 'failOnceThenOk') {
+                if (productMode === 'fail503') {
+                    response.writeHead(503, { 'Content-Type': 'application/json' });
+                    response.end(JSON.stringify({ message: 'product down' }));
+                    return;
+                }
             }
             if (productMode === 'notFound') {
                 response.writeHead(404, { 'Content-Type': 'application/json' });
@@ -950,7 +957,7 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
             assert.equal((await fetch(`${gwUrl}/products/999`)).status, 404);
         }
 
-        // 3. 1 logical GET /catalog with 3 failed retry attempts counts as ONLY 1 breaker failure
+        // 3. 1 GET /catalog with 3 failed retry attempts counts as 3 breaker failures (PDF order: Retry -> Breaker)
         productMode = 'fail503';
         productHits = 0;
         assert.equal((await fetch(`${gwUrl}/catalog`)).status, 502);
@@ -960,12 +967,10 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
         })).json();
         const prodAfter1 = afterOneCatalog.data.find((s) => s.name === 'product-service');
         assert.equal(prodAfter1.state, 'closed');
-        assert.equal(prodAfter1.failures, 1);
+        assert.equal(prodAfter1.failures, 3);
 
-        // 4. 3 proxy failures -> 404 must NOT reset count -> 5th failure opens product-service
-        for (let i = 0; i < 3; i += 1) {
-            assert.equal((await fetch(`${gwUrl}/products/1`)).status, 503);
-        }
+        // 4. +1 proxy failure = 4 -> 404 must NOT reset count -> 5th failure during /catalog opens breaker and stops retry immediately
+        assert.equal((await fetch(`${gwUrl}/products/1`)).status, 503); // 4th failure
         productMode = 'notFound';
         assert.equal((await fetch(`${gwUrl}/products/999`)).status, 404);
         const before5th = await (await fetch(`${gwUrl}/health/circuits`, {
@@ -974,7 +979,9 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
         assert.equal(before5th.data.find((s) => s.name === 'product-service').failures, 4);
 
         productMode = 'fail503';
-        assert.equal((await fetch(`${gwUrl}/products/1`)).status, 503);
+        productHits = 0;
+        assert.equal((await fetch(`${gwUrl}/catalog`)).status, 503);
+        assert.equal(productHits, 1); // 5th failure opens breaker; remaining 2 retries stop immediately via CircuitOpenError
         const hitsAtOpen = productHits;
 
         // 5. While OPEN, requests to /products/1 and /catalog fail fast (503 + Retry-After) without hitting upstream
@@ -998,7 +1005,13 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
         assert.equal(circuits.data.find((s) => s.name === 'product-service').state, 'open');
         assert.equal(circuits.data.find((s) => s.name === 'cart-service').state, 'closed');
 
-        // 6. Wait resetMs (250ms) and recover service -> half-open probe succeeds and closes breaker
+        // 6. Wait resetMs (250ms) -> failed half-open probe on /catalog sends ONLY 1 upstream call (no retry after re-open)
+        await new Promise((resolve) => setTimeout(resolve, 280));
+        productHits = 0;
+        assert.equal((await fetch(`${gwUrl}/catalog`)).status, 503);
+        assert.equal(productHits, 1);
+
+        // 7. Wait resetMs (250ms) and recover service -> half-open probe succeeds and closes breaker
         productMode = 'ok';
         await new Promise((resolve) => setTimeout(resolve, 280));
         assert.equal((await fetch(`${gwUrl}/products/1`)).status, 200);
@@ -1008,6 +1021,19 @@ test('enforces per-service circuit breakers, logical retry counting, 404 immunit
         const prodRecovered = recoveredCircuits.data.find((s) => s.name === 'product-service');
         assert.equal(prodRecovered.state, 'closed');
         assert.equal(prodRecovered.failures, 0);
+
+        // 8. Recovery via retry on subsequent GET /catalog resets failure counter to 0
+        productMode = 'fail503';
+        assert.equal((await fetch(`${gwUrl}/products/1`)).status, 503);
+        assert.equal((await fetch(`${gwUrl}/products/1`)).status, 503);
+        productMode = 'failOnceThenOk';
+        productHits = 0;
+        assert.equal((await fetch(`${gwUrl}/catalog`)).status, 200);
+        assert.equal(productHits, 2);
+        const afterRetryRecovery = await (await fetch(`${gwUrl}/health/circuits`, {
+            headers: { Authorization: `Bearer ${adminToken}` },
+        })).json();
+        assert.equal(afterRetryRecovery.data.find((s) => s.name === 'product-service').failures, 0);
     } finally {
         cbGw.close();
         svcServer.close();
@@ -1124,12 +1150,13 @@ test('implements Last Known Good Cache fallback for products, graceful degradati
     const gwUrl = `http://127.0.0.1:${fbGw.address().port}`;
 
     try {
-        // A. Product fails BEFORE any cache exists -> 502 (no stale data)
+        // A. Product fails BEFORE any cache exists -> 502 (no stale data), 3 retry attempts open breaker (threshold=3)
         productMode = 'fail503';
         assert.equal((await fetch(`${gwUrl}/catalog`)).status, 502);
-        assert.equal(productHits, 3); // Retry still ran 3 attempts
+        assert.equal(productHits, 3);
 
-        // B. Normal product & review -> 200, fresh metadata, cache populated
+        // B. Wait resetMs (5000ms), then normal product & review -> 200, half-open probe closes breaker and populates cache
+        clock += 5000;
         productMode = 'ok';
         productHits = 0;
         const normalRes = await fetch(`${gwUrl}/catalog`);
@@ -1142,21 +1169,19 @@ test('implements Last Known Good Cache fallback for products, graceful degradati
         });
 
         // C. Product fails while cache < 10 min -> 200 with X-Cache: stale & meta.stale: true
-        // Also verifies Retry runs (3 hits per logical failure) before falling back, until breaker opens on 3rd failure
+        // Retry runs 3 attempts before falling back, opening breaker on 3rd attempt (breakerThreshold=3)
         productMode = 'fail503';
         clock += 5 * 60 * 1000; // 5 minutes later (< 600000ms)
         productHits = 0;
-        for (let i = 0; i < 3; i += 1) {
-            const staleRes = await fetch(`${gwUrl}/catalog`);
-            assert.equal(staleRes.status, 200);
-            assert.equal(staleRes.headers.get('x-cache'), 'stale');
-            assert.deepEqual(await staleRes.json(), {
-                message: 'Berhasil mengambil katalog produk',
-                data: [{ id: 1, name: 'Produk v1', price: 10000, rating: 4.5, reviewCount: 2 }],
-                meta: { stale: true, degraded: ['product-service'] },
-            });
-        }
-        assert.equal(productHits, 9); // 3 logical failures * 3 retry attempts
+        const staleRes = await fetch(`${gwUrl}/catalog`);
+        assert.equal(staleRes.status, 200);
+        assert.equal(staleRes.headers.get('x-cache'), 'stale');
+        assert.deepEqual(await staleRes.json(), {
+            message: 'Berhasil mengambil katalog produk',
+            data: [{ id: 1, name: 'Produk v1', price: 10000, rating: 4.5, reviewCount: 2 }],
+            meta: { stale: true, degraded: ['product-service'] },
+        });
+        assert.equal(productHits, 3);
 
         // D. Product Circuit Breaker is now OPEN -> fallback still works WITHOUT calling upstream
         const hitsBeforeOpen = productHits;
@@ -1186,7 +1211,7 @@ test('implements Last Known Good Cache fallback for products, graceful degradati
         clock += 6000; // past breakerResetMs so product breaker recovers
         assert.equal((await fetch(`${gwUrl}/catalog`)).status, 200);
 
-        // Review timeout -> product still 200 with rating: null, reviewCount: null, degraded: ['review-service']
+        // Review timeout -> 3 retry attempts open review breaker (threshold=3), product still 200 with rating: null
         reviewMode = 'slow';
         const revTimeoutRes = await fetch(`${gwUrl}/catalog`);
         assert.equal(revTimeoutRes.status, 200);
@@ -1195,11 +1220,6 @@ test('implements Last Known Good Cache fallback for products, graceful degradati
             data: [{ id: 1, name: 'Produk v2', price: 20000, rating: null, reviewCount: null }],
             meta: { stale: false, degraded: ['review-service'] },
         });
-
-        // Two more review 503 failures open review breaker
-        reviewMode = 'fail503';
-        await fetch(`${gwUrl}/catalog`);
-        await fetch(`${gwUrl}/catalog`);
         const revHitsAtOpen = reviewHits;
 
         // Review breaker OPEN -> /catalog still 200 without calling review-service
