@@ -1,4 +1,7 @@
 const http = require('node:http');
+const { randomUUID } = require('node:crypto');
+
+const VALID_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
 const defaultProducts = [
     { id: 1, name: 'Kopi Arabika 250g', description: 'Kopi sangrai medium', price: '45000.00', stock: 30 },
@@ -27,6 +30,35 @@ function json(res, status, body) {
     res.end(JSON.stringify(body));
 }
 
+function logged(service, handler) {
+    return (req, res) => {
+        const incoming = req.headers['x-request-id'];
+        const requestId = typeof incoming === 'string' && VALID_ID.test(incoming) ? incoming : randomUUID();
+        res.setHeader('X-Request-Id', requestId);
+        const start = process.hrtime.bigint();
+        res.on('finish', () => {
+            const durationMs = Math.round((Number(process.hrtime.bigint() - start) / 1e6) * 100) / 100;
+            process.stdout.write(`${JSON.stringify({
+                time: new Date().toISOString(),
+                level: 'info',
+                msg: 'http request',
+                service,
+                requestId,
+                method: req.method,
+                path: (req.url || '/').split('?')[0],
+                status: res.statusCode,
+                durationMs,
+            })}\n`);
+        });
+
+        const { pathname } = new URL(req.url, 'http://stub');
+        if (req.method === 'GET' && pathname === '/health') {
+            return json(res, 200, { status: 'ok', service });
+        }
+        return handler(req, res, pathname);
+    };
+}
+
 function startStubs({
     productPort = 0,
     reviewPort = 0,
@@ -36,8 +68,7 @@ function startStubs({
 } = {}) {
     let products = structuredClone(defaultProducts);
 
-    const productServer = http.createServer((req, res) => {
-        const { pathname } = new URL(req.url, 'http://stub');
+    const productServer = http.createServer(logged('product-service', (req, res, pathname) => {
         if (req.method !== 'GET') return json(res, 405, { message: 'Method tidak didukung stub' });
         if (pathname === '/products') return json(res, 200, { message: 'Berhasil', data: products });
         const found = /^\/products\/(\d+)$/.exec(pathname);
@@ -46,23 +77,22 @@ function startStubs({
         return product
             ? json(res, 200, { message: 'Berhasil', data: product })
             : json(res, 404, { message: 'Produk tidak ditemukan' });
-    });
+    }));
 
-    const reviewServer = http.createServer((req, res) => {
-        const { pathname } = new URL(req.url, 'http://stub');
+    const reviewServer = http.createServer(logged('review-service', (req, res, pathname) => {
         const found = /^\/reviews\/product\/(\d+)$/.exec(pathname);
         if (req.method !== 'GET' || !found) return json(res, 404, { message: 'Rute tidak ditemukan' });
         const list = defaultReviews[found[1]] ?? [];
         return json(res, 200, { message: 'Berhasil', data: { summary: summarize(list), reviews: list } });
-    });
+    }));
 
-    const cartServer = http.createServer((req, res) => {
+    const cartServer = http.createServer(logged('cart-service', (req, res) => {
         json(res, 200, { message: 'Berhasil', data: { user_id: 1, items: [] } });
-    });
+    }));
 
-    const orderServer = http.createServer((req, res) => {
+    const orderServer = http.createServer(logged('order-service', (req, res) => {
         json(res, 200, { message: 'Berhasil', data: { id: 1, status: 'PAID' } });
-    });
+    }));
 
     const listen = (server, port) =>
         new Promise((resolve) => server.listen(port, host, () => resolve(server.address().port)));

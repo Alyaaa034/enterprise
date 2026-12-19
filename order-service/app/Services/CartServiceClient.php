@@ -17,6 +17,7 @@ class CartServiceClient
     {
         return Http::baseUrl(rtrim(config('services.cart.url'), '/'))
             ->acceptJson()
+            ->withHeaders($this->requestIdHeaders())
             ->connectTimeout(2)
             ->timeout((int) config('services.timeout', 5));
     }
@@ -26,6 +27,7 @@ class CartServiceClient
         $response = $this->sendRequest(
             fn () => Http::baseUrl(rtrim(config('services.cart.url'), '/'))
                 ->acceptJson()
+                ->withHeaders($this->requestIdHeaders())
                 ->connectTimeout(1)
                 ->timeout(1)
                 ->retry(
@@ -89,6 +91,17 @@ class CartServiceClient
                 $e
             );
         }
+    }
+
+    private function requestIdHeaders(): array
+    {
+        if (!app()->bound('request')) {
+            return [];
+        }
+        $requestId = request()->attributes->get('request_id');
+        return is_string($requestId) && $requestId !== ''
+            ? ['X-Request-Id' => $requestId]
+            : [];
     }
 
     private function shouldRetry(Throwable $exception): bool

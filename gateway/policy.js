@@ -10,8 +10,10 @@ const rules = [
     { methods: READ, path: /^\/products(\/\d+)?$/, access: 'public' },
     { methods: READ, path: /^\/reviews\/product\/\d+$/, access: 'public' },
 
-    // Admin: lihat keadaan circuit breaker dan tulis/ubah/hapus produk
+    // Admin: lihat keadaan circuit breaker, statistik, metrik, dan tulis/ubah/hapus produk
     { methods: READ, path: /^\/health\/circuits$/, access: 'admin' },
+    { methods: READ, path: /^\/health\/stats$/, access: 'admin' },
+    { methods: READ, path: /^\/metrics$/, access: 'admin' },
     { methods: WRITE, path: /^\/products(\/\d+)?$/, access: 'admin' },
 
     // Login + kepemilikan (admin dikecualikan)

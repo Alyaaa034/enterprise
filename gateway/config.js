@@ -39,6 +39,7 @@ function loadConfig() {
         breakerThreshold: readNumber('BREAKER_THRESHOLD', 5),
         breakerResetMs: readNumber('BREAKER_RESET_MS', 10000),
         staleMaxMs: readNumber('STALE_MAX_MS', 10 * 60 * 1000),
+        logLevel: process.env.LOG_LEVEL || 'info',
     };
 }
 

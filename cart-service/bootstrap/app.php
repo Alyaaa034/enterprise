@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(\App\Http\Middleware\RequestContextAndLog::class);
         $middleware->append(
             \Illuminate\Http\Middleware\HandleCors::class
         );

@@ -5,7 +5,8 @@
   "type": "commonjs",
   "scripts": {
     "start": "node --env-file=.env server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "monitor": "node tools/monitor.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

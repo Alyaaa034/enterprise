@@ -1,11 +1,12 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { log: defaultLog } = require('./logger');
 const { findUser } = require('./users');
 
 const DEFAULT_ISSUER = 'toko-gateway';
 const DUMMY_HASH = bcrypt.hashSync('password-palsu', 10);
 
-function createAuth({ jwtSecret, expiresIn = '15m', issuer = DEFAULT_ISSUER } = {}) {
+function createAuth({ jwtSecret, expiresIn = '15m', issuer = DEFAULT_ISSUER, log = defaultLog } = {}) {
     if (!jwtSecret) {
         throw new Error('JWT_SECRET belum diisi. Isi dulu di file .env, lalu jalankan ulang gateway.');
     }
@@ -21,9 +22,11 @@ function createAuth({ jwtSecret, expiresIn = '15m', issuer = DEFAULT_ISSUER } = 
         const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
         if (!user || !passwordOk) {
+            log.warn('login gagal', { ip: req.ip });
             return res.status(401).json({ message: 'Username atau password salah' });
         }
 
+        log.info('login berhasil', { userId: user.id, role: user.role, ip: req.ip });
         const token = jwt.sign({ role: user.role, name: user.name }, jwtSecret, {
             algorithm: 'HS256',
             subject: String(user.id),

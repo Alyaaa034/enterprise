@@ -16,6 +16,7 @@ class ProductService
     {
         $response = Http::baseUrl(rtrim(config('services.product.url'), '/'))
             ->acceptJson()
+            ->withHeaders($this->requestIdHeaders())
             ->connectTimeout(1)
             ->timeout(1)
             ->retry(
@@ -40,6 +41,17 @@ class ProductService
         }
 
         return $product;
+    }
+
+    private function requestIdHeaders(): array
+    {
+        if (!app()->bound('request')) {
+            return [];
+        }
+        $requestId = request()->attributes->get('request_id');
+        return is_string($requestId) && $requestId !== ''
+            ? ['X-Request-Id' => $requestId]
+            : [];
     }
 
     private function shouldRetry(Throwable $exception): bool

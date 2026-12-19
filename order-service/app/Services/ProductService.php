@@ -21,6 +21,7 @@ class ProductService
             rtrim(config('services.product.url'), '/')
         )
             ->acceptJson()
+            ->withHeaders($this->requestIdHeaders())
             ->connectTimeout(2)
             ->timeout((int) config('services.timeout', 5));
     }
@@ -32,6 +33,7 @@ class ProductService
                 rtrim(config('services.product.url'), '/')
             )
                 ->acceptJson()
+                ->withHeaders($this->requestIdHeaders())
                 ->connectTimeout(1)
                 ->timeout(1)
                 ->retry(
@@ -78,6 +80,17 @@ class ProductService
         }
 
         return $product;
+    }
+
+    private function requestIdHeaders(): array
+    {
+        if (!app()->bound('request')) {
+            return [];
+        }
+        $requestId = request()->attributes->get('request_id');
+        return is_string($requestId) && $requestId !== ''
+            ? ['X-Request-Id' => $requestId]
+            : [];
     }
 
     public function decrementStock(array $items): void

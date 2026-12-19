@@ -1,6 +1,7 @@
 
 import os
 
+from flask import g, has_request_context
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -34,9 +35,12 @@ session.mount("https://", HTTPAdapter(max_retries=retry))
 def get_product(product_id):
     """Mengambil detail produk dari Product Service."""
     url = f"{PRODUCT_SERVICE_URL.rstrip('/')}/products/{product_id}"
+    headers = {}
+    if has_request_context() and getattr(g, "request_id", None):
+        headers["X-Request-Id"] = g.request_id
 
     try:
-        response = session.get(url, timeout=1)
+        response = session.get(url, headers=headers, timeout=1)
     except requests.RequestException as exc:
         raise ProductServiceUnavailableError(
             "Product Service tidak dapat dihubungi"
